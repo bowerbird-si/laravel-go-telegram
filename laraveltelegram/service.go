@@ -88,6 +88,9 @@ func (s *Service) Sender(botName string) (telegram.Sender, error) {
 // the default sender). Per-message .Token(...) overrides apply only to that
 // request without mutating shared client state.
 func (s *Service) Send(ctx context.Context, envelope telegram.Envelope) (telegram.SendResult, error) {
+	if err := envelope.Validate(); err != nil {
+		return telegram.SendResult{}, err
+	}
 	sender, err := s.Sender(envelope.BotName())
 	if err != nil {
 		return telegram.SendResult{}, err
@@ -97,6 +100,9 @@ func (s *Service) Send(ctx context.Context, envelope telegram.Envelope) (telegra
 
 // FinalizeDraft finalizes draft into a permanent message via sendRichMessage.
 func (s *Service) FinalizeDraft(ctx context.Context, draft telegram.RichMessageDraft) (map[string]any, error) {
+	if err := draft.Validate(); err != nil {
+		return nil, err
+	}
 	sender, err := s.Sender(draft.BotName())
 	if err != nil {
 		return nil, err

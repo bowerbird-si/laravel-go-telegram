@@ -3,7 +3,7 @@ package telegramtest
 import (
 	"context"
 	"fmt"
-	"maps"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -182,7 +182,7 @@ func (f *Fake) FailAll(failure Failure) *Fake {
 func (f *Fake) SetUpdatesResponse(resp map[string]any) *Fake {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.updatesReply = maps.Clone(resp)
+	f.updatesReply = deepCloneMap(resp)
 	return f
 }
 
@@ -335,9 +335,74 @@ func (f *Fake) FetchUpdates(_ context.Context, updates telegram.Updates) (map[st
 		return nil, f.failAll.Error()
 	}
 	if f.updatesReply != nil {
-		return maps.Clone(f.updatesReply), nil
+		return deepCloneMap(f.updatesReply), nil
 	}
 	return map[string]any{"ok": true, "result": []any{}}, nil
+}
+
+func deepCloneMap(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	cp := make(map[string]any, len(m))
+	for k, v := range m {
+		cp[k] = deepCloneAny(v)
+	}
+	return cp
+}
+
+func deepCloneAny(v any) any {
+	if v == nil {
+		return nil
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		return deepCloneMap(x)
+	case []any:
+		if x == nil {
+			return nil
+		}
+		cp := make([]any, len(x))
+		for i, elem := range x {
+			cp[i] = deepCloneAny(elem)
+		}
+		return cp
+	case []byte:
+		return slices.Clone(x)
+	default:
+		rv := reflect.ValueOf(v)
+		switch rv.Kind() {
+		case reflect.Slice:
+			if rv.IsNil() {
+				return v
+			}
+			cp := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+			for i := range rv.Len() {
+				elem := deepCloneAny(rv.Index(i).Interface())
+				if elem != nil {
+					cp.Index(i).Set(reflect.ValueOf(elem))
+				}
+			}
+			return cp.Interface()
+		case reflect.Map:
+			if rv.IsNil() {
+				return v
+			}
+			cp := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+			iter := rv.MapRange()
+			for iter.Next() {
+				val := deepCloneAny(iter.Value().Interface())
+				if val != nil {
+					cp.SetMapIndex(iter.Key(), reflect.ValueOf(val))
+				} else {
+					cp.SetMapIndex(iter.Key(), reflect.Zero(rv.Type().Elem()))
+				}
+			}
+			return cp.Interface()
+		default:
+			return v
+		}
+	}
 }
 
 func (f *Fake) failureForLocked(chatID telegram.ChatID) error {

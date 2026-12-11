@@ -49,7 +49,7 @@ func (f File) Type() FileType {
 // HasFile reports whether a multipart upload (local file or raw bytes) is attached.
 // PHP equivalent: TelegramFile::hasFile().
 func (f File) HasFile() bool {
-	return f.upload.hasUpload
+	return f.upload.hasUpload()
 }
 
 // File attaches a file by auto-detecting a readable local file path, a remote
@@ -83,19 +83,19 @@ func (f File) FileByType(source, rawType string, filename ...string) File {
 
 	if isReadableLocalFile(source) {
 		f.upload = uploadSource{
-			name:      string(ft),
-			filePath:  source,
-			filename:  fname,
-			hasUpload: true,
+			kind:     uploadPath,
+			name:     string(ft),
+			filePath: source,
+			filename: fname,
 		}
 		return f
 	}
 	if fname != "" {
 		f.upload = uploadSource{
-			name:      string(ft),
-			rawBytes:  []byte(source),
-			filename:  fname,
-			hasUpload: true,
+			kind:     uploadBytes,
+			name:     string(ft),
+			rawBytes: []byte(source),
+			filename: fname,
 		}
 		return f
 	}
@@ -117,10 +117,10 @@ func (f File) FileBytes(data []byte, fileType FileType, filename string) File {
 	}
 	f.fileType = ft
 	f.upload = uploadSource{
-		name:      string(ft),
-		rawBytes:  slices.Clone(data),
-		filename:  filename,
-		hasUpload: true,
+		kind:     uploadBytes,
+		name:     string(ft),
+		rawBytes: slices.Clone(data),
+		filename: filename,
 	}
 	return f
 }
@@ -136,10 +136,10 @@ func (f File) FilePath(path string, fileType FileType, filename ...string) File 
 	}
 	f.fileType = ft
 	f.upload = uploadSource{
-		name:      string(ft),
-		filePath:  path,
-		filename:  firstString(filename),
-		hasUpload: true,
+		kind:     uploadPath,
+		name:     string(ft),
+		filePath: path,
+		filename: firstString(filename),
 	}
 	return f
 }
@@ -283,7 +283,7 @@ func (f File) ToMultipart() ([]MultipartPart, error) {
 	}
 	p := f.ToPayload()
 	parts := payloadToMultipartParts(p)
-	if f.upload.hasUpload {
+	if f.upload.hasUpload() {
 		filePart, err := f.upload.toMultipartPart()
 		if err != nil {
 			return nil, err

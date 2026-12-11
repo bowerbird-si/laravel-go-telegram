@@ -150,17 +150,17 @@ func (g MediaGroup) addMedia(ft FileType, source string, opts ...MediaItemOption
 		switch {
 		case isReadableLocalFile(source):
 			src = uploadSource{
-				name:      attachName,
-				filePath:  source,
-				filename:  cfg.filename,
-				hasUpload: true,
+				kind:     uploadPath,
+				name:     attachName,
+				filePath: source,
+				filename: cfg.filename,
 			}
 		case cfg.filename != "":
 			src = uploadSource{
-				name:      attachName,
-				rawBytes:  []byte(source),
-				filename:  cfg.filename,
-				hasUpload: true,
+				kind:     uploadBytes,
+				name:     attachName,
+				rawBytes: []byte(source),
+				filename: cfg.filename,
 			}
 		default:
 			g.s = g.s.recordErr(&ValidationError{
@@ -212,10 +212,10 @@ func (g MediaGroup) addMediaBytes(ft FileType, data []byte, filename string, opt
 		nextAttach[i] = a.clone()
 	}
 	nextAttach[len(g.attachments)] = uploadSource{
-		name:      attachName,
-		rawBytes:  slices.Clone(data),
-		filename:  cfg.filename,
-		hasUpload: true,
+		kind:     uploadBytes,
+		name:     attachName,
+		rawBytes: slices.Clone(data),
+		filename: cfg.filename,
 	}
 	g.attachments = nextAttach
 

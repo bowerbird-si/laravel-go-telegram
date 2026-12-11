@@ -107,6 +107,12 @@ func EncodeMultipart(parts []MultipartPart) (contentType string, body []byte, er
 	renderedParts := make([][]byte, len(parts))
 	for i, part := range parts {
 		if part.IsFile {
+			if int64(len(part.Bytes)) > MaxUploadBytes {
+				return "", nil, &ValidationError{
+					Sentinel: ErrUploadTooLarge,
+					Message:  fmt.Sprintf("upload exceeds %d bytes", MaxUploadBytes),
+				}
+			}
 			renderedParts[i] = part.Bytes
 		} else {
 			b, convErr := formatMultipartFieldBytes(part.Value)
@@ -130,17 +136,14 @@ func EncodeMultipart(parts []MultipartPart) (contentType string, body []byte, er
 		buf.WriteString("\r\n")
 		if part.IsFile {
 			safeFilename := sanitizeMultipartFilename(part.Filename)
-			if safeFilename != "" {
-				buf.WriteString(`Content-Disposition: form-data; name="`)
-				buf.WriteString(safeName)
-				buf.WriteString(`"; filename="`)
-				buf.WriteString(escapeMultipartParam(safeFilename))
-				buf.WriteString("\"\r\n")
-			} else {
-				buf.WriteString(`Content-Disposition: form-data; name="`)
-				buf.WriteString(safeName)
-				buf.WriteString("\"\r\n")
+			if safeFilename == "" {
+				safeFilename = "file"
 			}
+			buf.WriteString(`Content-Disposition: form-data; name="`)
+			buf.WriteString(safeName)
+			buf.WriteString(`"; filename="`)
+			buf.WriteString(escapeMultipartParam(safeFilename))
+			buf.WriteString("\"\r\n")
 			buf.WriteString("Content-Type: application/octet-stream\r\n\r\n")
 		} else {
 			buf.WriteString(`Content-Disposition: form-data; name="`)

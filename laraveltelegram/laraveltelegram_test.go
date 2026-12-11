@@ -538,3 +538,102 @@ func TestNamedBotsQueuedRoundTripAndDraftFailures(t *testing.T) {
 		t.Fatalf("FetchUpdates: %v", err)
 	}
 }
+
+type countingSender struct {
+	calls int
+}
+
+func (s *countingSender) Send(_ context.Context, _ telegram.Envelope) (telegram.SendResult, error) {
+	s.calls++
+	resp := map[string]any{"ok": true, "result": map[string]any{"message_id": 1}}
+	return telegram.SendResult{Response: resp, Responses: []map[string]any{resp}}, nil
+}
+
+func (s *countingSender) FinalizeDraft(_ context.Context, _ telegram.RichMessageDraft) (map[string]any, error) {
+	s.calls++
+	return map[string]any{"ok": true, "result": map[string]any{"message_id": 1}}, nil
+}
+
+func (s *countingSender) FetchUpdates(_ context.Context, _ telegram.Updates) (map[string]any, error) {
+	s.calls++
+	return map[string]any{"ok": true, "result": []any{}}, nil
+}
+
+func TestGateRegressionsAdapter(t *testing.T) {
+	t.Parallel()
+
+	// 1. Production refuses a tokenless *telegram.Client passed via Config.Sender.
+	prodCfg := laraveltest.Config()
+	prodCfg.App.Env = config.Production
+	tokenless, err := telegram.NewClient("")
+	if err != nil {
+		t.Fatalf("NewClient empty: %v", err)
+	}
+	_, err = laravel.New(laravel.Options{
+		Config: prodCfg,
+		Env:    config.NewEnv(nil),
+		Packages: []laravel.Package{
+			laraveltelegram.New(func(cfg *laraveltelegram.Config) {
+				cfg.Sender = tokenless
+			}),
+		},
+	})
+	if err == nil || !errors.Is(err, telegram.ErrMissingToken) {
+		t.Fatalf("production with tokenless *telegram.Client err = %v, want ErrMissingToken", err)
+	}
+
+	// 2. Queued raw .Token(...) override fails closed before invoking a custom Sender.
+	counter := &countingSender{}
+	appCustom := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{
+			laraveltelegram.New(func(cfg *laraveltelegram.Config) {
+				cfg.Sender = counter
+			}),
+		},
+	})
+	redacted := telegram.NewMessage("hi").To(7).Token(overrideToken).Envelope()
+	if err := notification.Queue(appCustom.Context(), envelopeNotif{env: redacted}, any(&routedUser{route: laraveltelegram.ChatID(7)})); !errors.Is(err, telegram.ErrRedactedToken) {
+		t.Fatalf("queued redacted token on custom sender err = %v, want ErrRedactedToken", err)
+	}
+	if counter.calls != 0 {
+		t.Fatalf("custom sender was invoked %d times for redacted token!", counter.calls)
+	}
+
+	// 3. Invalid non-int/non-string chat_id in Options falls back to recipient route (PHP parity).
+	appRoute := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{laraveltelegram.New()},
+	})
+	fake := laraveltelegram.Fake(appRoute)
+	badChatID := telegram.NewMessage("hi").Options(map[string]any{"chat_id": true}).Envelope()
+	if err := notification.Send(appRoute.Context(), envelopeNotif{env: badChatID}, any(&routedUser{route: laraveltelegram.ChatID(7)})); err != nil {
+		t.Fatalf("Send with bool chat_id: %v", err)
+	}
+	fake.AssertSentToInt(t, 7)
+
+	// 4. Configured TELEGRAM_TIMEOUT is wired into the HTTP client and times out slow replies.
+	slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(250 * time.Millisecond):
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	t.Cleanup(slowSrv.Close)
+	appTimeout := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{laraveltelegram.New()},
+	}, laraveltest.Env(map[string]string{
+		"TELEGRAM_BOT_TOKEN": syntheticToken,
+		"TELEGRAM_BASE_URI":  slowSrv.URL,
+		"TELEGRAM_TIMEOUT":   "25ms",
+	}))
+	start := time.Now()
+	_, err = laraveltelegram.Send(appTimeout.Context(), telegram.NewMessage("slow").To(7).Envelope())
+	if !errors.Is(err, telegram.ErrCommunication) || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("expected timeout ErrCommunication, got %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Fatalf("configured 25ms timeout took %v", elapsed)
+	}
+}

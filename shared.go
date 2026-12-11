@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -102,12 +101,24 @@ type MultipartPart struct {
 	IsFile bool
 }
 
+type uploadKind uint8
+
+const (
+	uploadNone uploadKind = iota
+	uploadPath
+	uploadBytes
+)
+
 type uploadSource struct {
-	name      string
-	filePath  string
-	rawBytes  []byte
-	filename  string
-	hasUpload bool
+	kind     uploadKind
+	name     string
+	filePath string
+	rawBytes []byte
+	filename string
+}
+
+func (u uploadSource) hasUpload() bool {
+	return u.kind != uploadNone
 }
 
 func (u uploadSource) clone() uploadSource {
@@ -116,10 +127,10 @@ func (u uploadSource) clone() uploadSource {
 }
 
 func (u uploadSource) toMultipartPart() (MultipartPart, error) {
-	if !u.hasUpload {
+	switch u.kind {
+	case uploadNone:
 		return MultipartPart{}, nil
-	}
-	if u.filePath != "" {
+	case uploadPath:
 		data, err := readLocalUploadFile(u.filePath)
 		if err != nil {
 			return MultipartPart{}, err
@@ -134,19 +145,25 @@ func (u uploadSource) toMultipartPart() (MultipartPart, error) {
 			Filename: filename,
 			IsFile:   true,
 		}, nil
-	}
-	if int64(len(u.rawBytes)) > MaxUploadBytes {
+	case uploadBytes:
+		if int64(len(u.rawBytes)) > MaxUploadBytes {
+			return MultipartPart{}, &ValidationError{
+				Sentinel: ErrUploadTooLarge,
+				Message:  fmt.Sprintf("upload exceeds %d bytes", MaxUploadBytes),
+			}
+		}
+		return MultipartPart{
+			Name:     u.name,
+			Bytes:    slices.Clone(u.rawBytes),
+			Filename: u.filename,
+			IsFile:   true,
+		}, nil
+	default:
 		return MultipartPart{}, &ValidationError{
-			Sentinel: ErrUploadTooLarge,
-			Message:  fmt.Sprintf("upload exceeds %d bytes", MaxUploadBytes),
+			Sentinel: ErrInvalidFileIdentifier,
+			Message:  "Invalid upload source",
 		}
 	}
-	return MultipartPart{
-		Name:     u.name,
-		Bytes:    slices.Clone(u.rawBytes),
-		Filename: u.filename,
-		IsFile:   true,
-	}, nil
 }
 
 // shared holds common state mirrored across every Telegram message builder.
@@ -167,27 +184,45 @@ type shared struct {
 }
 
 type serializedShared struct {
-	Payload       Payload `json:"payload,omitempty"`
-	SendCondition *bool   `json:"send_condition,omitempty"`
-	BotName       string  `json:"bot,omitempty"`
-	TokenRedacted bool    `json:"token_redacted,omitempty"`
+	Payload             Payload   `json:"payload,omitempty"`
+	Keyboards           []Payload `json:"keyboards,omitempty"`
+	Buttons             []Payload `json:"buttons,omitempty"`
+	EphemeralParameters Payload   `json:"ephemeral_parameters,omitempty"`
+	ReplyMarkup         Payload   `json:"reply_markup_state,omitempty"`
+	HasReplyMarkup      bool      `json:"has_reply_markup,omitempty"`
+	ForceReply          *bool     `json:"force_reply,omitempty"`
+	SendCondition       *bool     `json:"send_condition,omitempty"`
+	BotName             string    `json:"bot,omitempty"`
+	TokenRedacted       bool      `json:"token_redacted,omitempty"`
 }
 
 func (s shared) toSerialized() serializedShared {
 	return serializedShared{
-		Payload:       s.payload,
-		SendCondition: cloneBoolPtr(s.sendCondition),
-		BotName:       s.botName,
-		TokenRedacted: s.tokenRedacted || !s.token.IsZero(),
+		Payload:             s.payload,
+		Keyboards:           slices.Clone(s.keyboards),
+		Buttons:             slices.Clone(s.buttons),
+		EphemeralParameters: s.ephemeralParameters,
+		ReplyMarkup:         s.replyMarkup,
+		HasReplyMarkup:      s.hasReplyMarkup,
+		ForceReply:          cloneBoolPtr(s.forceReply),
+		SendCondition:       cloneBoolPtr(s.sendCondition),
+		BotName:             s.botName,
+		TokenRedacted:       s.tokenRedacted || !s.token.IsZero(),
 	}
 }
 
 func sharedFromSerialized(ser serializedShared) shared {
 	return shared{
-		payload:       ser.Payload,
-		sendCondition: cloneBoolPtr(ser.SendCondition),
-		botName:       ser.BotName,
-		tokenRedacted: ser.TokenRedacted,
+		payload:             ser.Payload,
+		keyboards:           slices.Clone(ser.Keyboards),
+		buttons:             slices.Clone(ser.Buttons),
+		ephemeralParameters: ser.EphemeralParameters,
+		replyMarkup:         ser.ReplyMarkup,
+		hasReplyMarkup:      ser.HasReplyMarkup,
+		forceReply:          cloneBoolPtr(ser.ForceReply),
+		sendCondition:       cloneBoolPtr(ser.SendCondition),
+		botName:             ser.BotName,
+		tokenRedacted:       ser.TokenRedacted,
 	}
 }
 
@@ -559,8 +594,20 @@ func (s shared) safeSummary(typeName string) string {
 }
 
 func chunkPayloads(items []Payload, size int) [][]Payload {
+	if len(items) == 0 {
+		return nil
+	}
 	size = max(1, size)
-	rows := make([][]Payload, 0, (len(items)+size-1)/size)
+	if size >= len(items) {
+		row := make([]Payload, len(items))
+		copy(row, items)
+		return [][]Payload{row}
+	}
+	rowCount := len(items) / size
+	if len(items)%size != 0 {
+		rowCount++
+	}
+	rows := make([][]Payload, 0, rowCount)
 	for start := 0; start < len(items); start += size {
 		end := min(start+size, len(items))
 		row := make([]Payload, end-start)
@@ -633,13 +680,12 @@ func isReadableLocalFile(path string) bool {
 	if path == "" || strings.ContainsRune(path, 0) {
 		return false
 	}
-	f, err := os.Open(path)
+	f, err := openRegularFileNonBlocking(path)
 	if err != nil {
 		return false
 	}
-	info, statErr := f.Stat()
 	_ = f.Close()
-	return statErr == nil && info.Mode().IsRegular()
+	return true
 }
 
 func isRemoteIdentifier(source, filename string) bool {
@@ -656,7 +702,7 @@ func readLocalUploadFile(path string) ([]byte, error) {
 			Message:  fmt.Sprintf("Failed to open file: %s", path),
 		}
 	}
-	f, err := os.Open(path)
+	f, err := openRegularFileNonBlocking(path)
 	if err != nil {
 		return nil, &ValidationError{
 			Sentinel: ErrFileAccess,

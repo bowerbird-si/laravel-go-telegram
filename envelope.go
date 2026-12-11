@@ -319,8 +319,7 @@ func (e Envelope) HasToken() bool {
 	return e.shared().hasToken()
 }
 
-// TokenOverride returns the per-message [BotToken] override and true if set.
-func (e Envelope) TokenOverride() (BotToken, bool) {
+func (e Envelope) tokenOverride() (BotToken, bool) {
 	s := e.shared()
 	if s.token.IsZero() {
 		return BotToken{}, false
@@ -334,12 +333,23 @@ func (e Envelope) TokenRedacted() bool {
 	return e.shared().tokenRedacted
 }
 
-// Validate checks e for build-time validation errors and redacted tokens.
-// Missing draft_id on a [RichMessageDraft] is checked at send time so
-// sendWhen(false) and unaddressed notifications skip cleanly.
+// Validate checks e for build-time validation errors, unencodable rich message
+// payloads, and redacted tokens. Missing draft_id on a [RichMessageDraft] is
+// checked at send time so sendWhen(false) and unaddressed notifications skip
+// cleanly.
 func (e Envelope) Validate() error {
 	if e.IsZero() {
 		return nil
+	}
+	switch e.kind {
+	case KindRichMessage:
+		if e.richMessage != nil {
+			return e.richMessage.Validate()
+		}
+	case KindRichMessageDraft:
+		if e.richMessageDraft != nil {
+			return e.richMessageDraft.Validate()
+		}
 	}
 	return e.shared().validate()
 }
@@ -420,6 +430,7 @@ func (e Envelope) RichMessageDraft() (RichMessageDraft, bool) {
 }
 
 type serializedUpload struct {
+	Kind      string `json:"kind,omitempty"`
 	Name      string `json:"name,omitempty"`
 	FilePath  string `json:"file_path,omitempty"`
 	RawBytes  []byte `json:"raw_bytes,omitempty"`
@@ -428,22 +439,45 @@ type serializedUpload struct {
 }
 
 func (u uploadSource) toSerialized() serializedUpload {
+	var kind string
+	switch u.kind {
+	case uploadPath:
+		kind = "path"
+	case uploadBytes:
+		kind = "bytes"
+	}
 	return serializedUpload{
+		Kind:      kind,
 		Name:      u.name,
 		FilePath:  u.filePath,
 		RawBytes:  slices.Clone(u.rawBytes),
 		Filename:  u.filename,
-		HasUpload: u.hasUpload,
+		HasUpload: u.hasUpload(),
 	}
 }
 
 func uploadFromSerialized(su serializedUpload) uploadSource {
+	var kind uploadKind
+	switch su.Kind {
+	case "path":
+		kind = uploadPath
+	case "bytes":
+		kind = uploadBytes
+	default:
+		if su.HasUpload {
+			if su.FilePath != "" {
+				kind = uploadPath
+			} else {
+				kind = uploadBytes
+			}
+		}
+	}
 	return uploadSource{
-		name:      su.Name,
-		filePath:  su.FilePath,
-		rawBytes:  slices.Clone(su.RawBytes),
-		filename:  su.Filename,
-		hasUpload: su.HasUpload,
+		kind:     kind,
+		name:     su.Name,
+		filePath: su.FilePath,
+		rawBytes: slices.Clone(su.RawBytes),
+		filename: su.Filename,
 	}
 }
 
@@ -478,7 +512,7 @@ func (e Envelope) MarshalJSON() ([]byte, error) {
 		ser.ChunkSize = e.message.chunkSize
 	case KindFile:
 		ser.FileType = e.file.Type()
-		if e.file.upload.hasUpload {
+		if e.file.upload.hasUpload() {
 			u := e.file.upload.toSerialized()
 			ser.Upload = &u
 		}

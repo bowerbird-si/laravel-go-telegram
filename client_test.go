@@ -283,11 +283,9 @@ func TestSecurityValidationAndBounds(t *testing.T) {
 		t.Fatalf("oversized response expected ErrResponseTooLarge, got %v", err)
 	}
 
-	// Oversized positive retry_after (beyond int64/uint64) fails fast without retrying.
+	// Oversized positive integer retry_after (above 60 or overflowing int64) fails fast without retrying.
 	for _, body := range []string{
 		`{"ok":false,"parameters":{"retry_after":999999999999999999999999999999}}`,
-		`{"ok":false,"parameters":{"retry_after":1e400}}`,
-		`{"ok":false,"parameters":{"retry_after":1e20}}`,
 		`{"ok":false,"parameters":{"retry_after":61}}`,
 	} {
 		if d, ok := telegram.ParseRetryAfter(429, []byte(body)); ok {

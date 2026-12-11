@@ -108,13 +108,18 @@ func buildService(cfg Config, env config.Environment) (*Service, error) {
 		if isTestFake(cfg.Sender) {
 			return nil, errors.New("a testing fake cannot be installed in production")
 		}
+		if tc, ok := cfg.Sender.(*telegram.Client); ok && !tc.HasToken() {
+			return nil, fmt.Errorf("default Telegram client has no bot token configured in production: %w", telegram.ErrMissingToken)
+		}
 		for name, s := range cfg.NamedSenders {
 			if isTestFake(s) {
 				return nil, fmt.Errorf("named bot %q cannot use a testing fake in production", name)
 			}
+			if tc, ok := s.(*telegram.Client); ok && !tc.HasToken() {
+				return nil, fmt.Errorf("named bot %q client has no bot token configured in production: %w", name, telegram.ErrMissingToken)
+			}
 		}
 	}
-
 	buildClient := func(tok telegram.BotToken) (*telegram.Client, error) {
 		opts := []telegram.ClientOption{
 			telegram.WithEndpoint(ep),

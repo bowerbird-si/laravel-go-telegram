@@ -22,7 +22,7 @@ and environment configuration values.
 
 | Asset | Who may see it |
 | --- | --- |
-| Bot token (default, named, or per-message) | Only the Telegram Bot API endpoint over TLS (or a numeric loopback `http://` server without proxies) and a caller-supplied `http.RoundTripper`. Never logs, errors, `%v`/`%+v`/`%#v` formatting, `slog` values, `notification.Fake` summaries, queued JSON payloads, or `NotificationFailed` events. |
+| Bot token (default, named, or per-message) | Only the Telegram Bot API endpoint over TLS (or a numeric loopback `http://` server without proxies) and a caller-supplied `http.RoundTripper`. Never logs, errors, `%v`/`%+v`/`%#v` formatting, `slog` values, `telegramtest.Fake` records, queued JSON payloads, or `NotificationFailed` events. |
 | Chat IDs and message contents | Telegram and the application's notification pipeline (encrypted when queued by Laravel for Go). |
 | Local files uploaded by path | Read only when explicitly passed as a file input; never accessed by relative URL tricks. |
 
@@ -36,21 +36,24 @@ and environment configuration values.
 - `BotToken` implements `fmt.Stringer`, `fmt.GoStringer`, `fmt.Formatter`, `slog.LogValuer`,
   `encoding.TextMarshaler`, and `json.Marshaler` safely: formatting always yields `BotToken([redacted])`, and
   JSON marshaling refuses to emit raw credentials.
-- Serializing a message or `Envelope` carrying a per-message `.Token(...)` override strips the raw token and
-  writes `"token_redacted": true`, preventing queued payloads and fakes from retaining credentials and
-  ensuring deserialized deliveries fail closed (`ErrRedactedToken`) rather than silently falling back to the
-  default bot. Named bots (`TELEGRAM_BOTS` / `Config.Bots` + `.Bot(name)`) support queued multi-bot delivery
-  without placing secrets in payloads.
-- `Config`, `Service`, `Client`, `Endpoint`, `Envelope`, and all message builders implement `String`,
-  `GoString`, `Format`, and `LogValue` without exposing bot tokens or custom endpoint paths.
+- Serializing any builder or `Envelope` carrying a per-message `.Token(...)` override strips the raw token
+  and writes `"token_redacted": true`, preventing queued payloads and `telegramtest.Fake` from retaining
+  credentials and ensuring deserialized deliveries fail closed (`ErrRedactedToken`) even when a custom
+  `Sender` is configured. Named bots (`TELEGRAM_BOTS` / `Config.Bots` + `.Bot(name)`) support queued
+  multi-bot delivery without placing secrets in payloads. Note that `go.laravel.com/notification`'s
+  `notificationtest` recorder retains the in-memory `Envelope` value; no exported method on `Envelope`
+  exposes the raw token.
+- `Config`, `Service`, `Client` (both value and pointer), `Endpoint`, `Envelope`, and all message builders
+  implement `String`, `GoString`, `Format`, and `LogValue` without exposing bot tokens or custom endpoint
+  paths.
 - `Config` reads `TELEGRAM_BOT_TOKEN`, `TELEGRAM_TOKEN`, and `TELEGRAM_BOTS` via raw `env.Lookup` rather than
   typed parsers that might echo invalid values into errors.
-- Transport errors (including `*url.Error`, which carries the full request URL containing `/bot<token>/`)
-  are mapped to fixed safe diagnostics and stripped of raw and percent-encoded token occurrences before
-  returning `ErrCommunication`.
+- Transport, network, and sleeper errors (including `*url.Error`, which carries the full request URL
+  containing `/bot<token>/`) are mapped exclusively to fixed local diagnostics before returning
+  `ErrCommunication`.
 - `DecodeResponse` never echoes peer bytes in invalid JSON errors. Peer error descriptions are sanitized
-  fail-closed: descriptions containing URLs, `/bot`, percent-encoding, control characters, bot-token shapes,
-  or fragments of the active token are withheld.
+  fail-closed: descriptions containing URLs, `/bot`, percent-encoding, ASCII or Unicode control/format
+  characters, bot-token shapes, or fragments of the active token are withheld.
 - Per-message token overrides apply only to that request and never mutate the shared `*Client` state.
 
 ### URL, method, and transport safety

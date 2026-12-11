@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -275,10 +274,7 @@ func (c *Client) HasToken() bool {
 }
 
 // String returns a redacted summary without the bot token or custom endpoint path.
-func (c *Client) String() string {
-	if c == nil {
-		return "telegram.Client(<nil>)"
-	}
+func (c Client) String() string {
 	tokState := "unset"
 	if !c.token.IsZero() {
 		tokState = "set"
@@ -287,21 +283,21 @@ func (c *Client) String() string {
 }
 
 // GoString returns a redacted summary for %#v formatting.
-func (c *Client) GoString() string { return c.String() }
+func (c Client) GoString() string { return c.String() }
 
-// Format writes the redacted summary for every fmt verb.
-func (c *Client) Format(f fmt.State, _ rune) { formatSafe(f, c.String()) }
+// Format writes the redacted summary for every fmt verb on both Client and *Client.
+func (c Client) Format(f fmt.State, _ rune) { formatSafe(f, c.String()) }
 
 // LogValue implements [slog.LogValuer] with secrets redacted.
-func (c *Client) LogValue() slog.Value { return logValueSafe(c.String()) }
+func (c Client) LogValue() slog.Value { return logValueSafe(c.String()) }
 
 // Send delivers any builder wrapped in envelope, handling chunked text
 // messages (with reply_markup on the final chunk only and 1s inter-chunk
 // pauses), multipart file and media-group uploads, rich message draft ID
 // validation, and per-message token overrides without mutating c.
 func (c *Client) Send(ctx context.Context, envelope Envelope) (SendResult, error) {
-	if c == nil {
-		return SendResult{}, &CommunicationError{Message: "client is nil"}
+	if c == nil || c.httpClient == nil {
+		return SendResult{}, &CommunicationError{Message: "client is not initialized: construct with NewClient"}
 	}
 	if envelope.IsZero() {
 		return SendResult{}, &ValidationError{
@@ -314,10 +310,9 @@ func (c *Client) Send(ctx context.Context, envelope Envelope) (SendResult, error
 	}
 
 	var tokenOverride *BotToken
-	if tok, ok := envelope.TokenOverride(); ok {
+	if tok, ok := envelope.tokenOverride(); ok {
 		tokenOverride = &tok
 	}
-
 	switch envelope.kind {
 	case KindMessage:
 		msg := *envelope.message
@@ -450,8 +445,12 @@ func (c *Client) sendChunkedMessage(ctx context.Context, msg Message, tokenOverr
 		responses = append(responses, resp)
 
 		if i != lastIdx {
-			if err := c.sleeper(ctx, ChunkDelay); err != nil {
-				return SendResult{}, &CommunicationError{Message: sanitizeTransportError(err, "")}
+			sleepFn := c.sleeper
+			if sleepFn == nil {
+				sleepFn = defaultSleep
+			}
+			if err := sleepFn(ctx, ChunkDelay); err != nil {
+				return SendResult{}, &CommunicationError{Message: sanitizeSleepError(err)}
 			}
 		}
 	}
@@ -468,8 +467,8 @@ func (c *Client) sendChunkedMessage(ctx context.Context, msg Message, tokenOverr
 //
 // PHP equivalent: TelegramRichMessageDraft::finalize().
 func (c *Client) FinalizeDraft(ctx context.Context, draft RichMessageDraft) (map[string]any, error) {
-	if c == nil {
-		return nil, &CommunicationError{Message: "client is nil"}
+	if c == nil || c.httpClient == nil {
+		return nil, &CommunicationError{Message: "client is not initialized: construct with NewClient"}
 	}
 	payload, err := draft.FinalizePayload()
 	if err != nil {
@@ -658,8 +657,8 @@ func (c *Client) sendMultipartWithToken(ctx context.Context, method string, part
 }
 
 func (c *Client) execute(ctx context.Context, method, contentType string, body []byte, tokenOverride *BotToken) (map[string]any, error) {
-	if c == nil {
-		return nil, &CommunicationError{Message: "client is nil"}
+	if c == nil || c.httpClient == nil {
+		return nil, &CommunicationError{Message: "client is not initialized: construct with NewClient"}
 	}
 	tok := c.token
 	if tokenOverride != nil && !tokenOverride.IsZero() {
@@ -673,45 +672,55 @@ func (c *Client) execute(ctx context.Context, method, contentType string, body [
 		return nil, &EndpointError{Reason: "request URL does not match configured endpoint"}
 	}
 	rawToken := tok.ExposeSecret()
+	sleepFn := c.sleeper
+	if sleepFn == nil {
+		sleepFn = defaultSleep
+	}
 
 	attempts := 0
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(body))
 		if err != nil {
-			return nil, &CommunicationError{Message: sanitizeTransportError(err, rawToken)}
+			return nil, &CommunicationError{Message: sanitizeTransportError(err)}
 		}
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Accept", "application/json")
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
-			return nil, &CommunicationError{Message: sanitizeTransportError(err, rawToken)}
+			return nil, &CommunicationError{Message: sanitizeTransportError(err)}
 		}
 
-		respBody, readErr := readBoundedBody(resp.Body, MaxResponseBytes)
-		_ = resp.Body.Close()
-		if readErr != nil {
-			if errors.Is(readErr, ErrResponseTooLarge) {
-				return nil, readErr
+		// Reject 3xx redirects and 1xx responses immediately without reading
+		// an unbounded body, guaranteeing ErrCommunication for redirects.
+		if resp.StatusCode < 200 || (resp.StatusCode >= 300 && resp.StatusCode < 400) {
+			_ = resp.Body.Close()
+			return nil, &CommunicationError{
+				Message: fmt.Sprintf("unexpected HTTP status %d", resp.StatusCode),
 			}
-			return nil, &CommunicationError{Message: sanitizeTransportError(readErr, rawToken)}
+		}
+
+		respBody, tooLarge, readErr := readBoundedBody(resp.Body, MaxResponseBytes)
+		_ = resp.Body.Close()
+		if tooLarge {
+			return nil, &ResponseError{
+				Sentinel: ErrResponseTooLarge,
+				Reason:   fmt.Sprintf("response body exceeds %d bytes", MaxResponseBytes),
+			}
+		}
+		if readErr != nil {
+			return nil, &CommunicationError{Message: sanitizeTransportError(readErr)}
 		}
 
 		if resp.StatusCode >= 400 {
 			if delay, ok := ParseRetryAfter(resp.StatusCode, respBody); ok && attempts < MaxRateLimitRetries {
 				attempts++
-				if sleepErr := c.sleeper(ctx, delay); sleepErr != nil {
-					return nil, &CommunicationError{Message: sanitizeTransportError(sleepErr, rawToken)}
+				if sleepErr := sleepFn(ctx, delay); sleepErr != nil {
+					return nil, &CommunicationError{Message: sanitizeSleepError(sleepErr)}
 				}
 				continue
 			}
 			return nil, ParseAPIError(resp.StatusCode, respBody, rawToken)
-		}
-
-		if resp.StatusCode >= 300 || resp.StatusCode < 200 {
-			return nil, &CommunicationError{
-				Message: fmt.Sprintf("unexpected HTTP status %d", resp.StatusCode),
-			}
 		}
 
 		decoded, err := DecodeResponse(respBody)
@@ -725,18 +734,15 @@ func (c *Client) execute(ctx context.Context, method, contentType string, body [
 	}
 }
 
-func readBoundedBody(r io.Reader, limit int64) ([]byte, error) {
+func readBoundedBody(r io.Reader, limit int64) ([]byte, bool, error) {
 	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if int64(len(data)) > limit {
-		return nil, &ResponseError{
-			Sentinel: ErrResponseTooLarge,
-			Reason:   fmt.Sprintf("response body exceeds %d bytes", limit),
-		}
+		return nil, true, nil
 	}
-	return data, nil
+	return data, false, nil
 }
 
 // DecodeResponse decodes a bounded Telegram Bot API JSON object response
@@ -856,11 +862,9 @@ func ParseRetryAfter(status int, body []byte) (time.Duration, bool) {
 	dec.UseNumber()
 	var parsed any
 	if err := dec.Decode(&parsed); err != nil {
-		// Fail fast if an unparseable response mentions retry_after (for
-		// example an overflowing numeric literal).
-		if bytes.Contains(body, []byte(`"retry_after"`)) {
-			return 0, false
-		}
+		return 1 * time.Second, true
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return 1 * time.Second, true
 	}
 
@@ -882,34 +886,26 @@ func ParseRetryAfter(status int, body []byte) (time.Duration, bool) {
 		return 1 * time.Second, true
 	}
 	s := num.String()
-	if !strings.ContainsAny(s, ".eE") {
-		n, err := strconv.ParseInt(s, 10, 64)
-		if err != nil {
-			if errors.Is(err, strconv.ErrRange) && !strings.HasPrefix(s, "-") {
-				return 0, false
-			}
-			return 1 * time.Second, true
-		}
-		if n < 0 {
-			return 1 * time.Second, true
-		}
-		if n > MaxRetryAfter {
-			return 0, false
-		}
-		return time.Duration(n) * time.Second, true
+	// PHP checks is_int($retryAfter); JSON floats/scientific notation (such as
+	// 61.0) are not ints and fall back to 1 second. Exact JSON integers above
+	// MaxRetryAfter (including positive integers overflowing int64) fail fast.
+	if strings.ContainsAny(s, ".eE") {
+		return 1 * time.Second, true
 	}
-
-	f, err := strconv.ParseFloat(s, 64)
+	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		if !strings.HasPrefix(s, "-") {
+		if errors.Is(err, strconv.ErrRange) && !strings.HasPrefix(s, "-") {
 			return 0, false
 		}
 		return 1 * time.Second, true
 	}
-	if f > float64(MaxRetryAfter) && !math.IsInf(f, 0) && math.Trunc(f) == f {
+	if n < 0 {
+		return 1 * time.Second, true
+	}
+	if n > MaxRetryAfter {
 		return 0, false
 	}
-	return 1 * time.Second, true
+	return time.Duration(n) * time.Second, true
 }
 
 // ParseAPIError parses a Telegram 4xx/5xx error response into an [*APIError],
@@ -959,10 +955,11 @@ func extractRetryAfterFromMap(obj map[string]any) *int64 {
 	return nil
 }
 
-// sanitizeTransportError maps transport/network errors (including *url.Error,
-// which carries the full request URL with the bot token in its path) to safe
-// diagnostics that never contain the URL or bot token.
-func sanitizeTransportError(err error, activeToken string) string {
+// sanitizeTransportError maps transport and network errors (including
+// *url.Error, which carries the full request URL containing the bot token) to
+// fixed local diagnostics that can never echo URLs, tokens, or caller-supplied
+// error text.
+func sanitizeTransportError(err error) string {
 	if err == nil {
 		return "transport error"
 	}
@@ -1000,20 +997,25 @@ func sanitizeTransportError(err error, activeToken string) string {
 	}
 	var opErr *net.OpError
 	if errors.As(err, &opErr) {
-		return "network " + opErr.Op + " failed"
+		switch opErr.Op {
+		case "dial", "read", "write":
+			return "network " + opErr.Op + " failed"
+		default:
+			return "network error"
+		}
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return "unexpected EOF from Telegram"
 	}
+	return "transport error"
+}
 
-	redacted := RedactToken(err.Error(), activeToken)
-	// Never echo URLs or multi-line strings from custom RoundTrippers.
-	lower := strings.ToLower(redacted)
-	if strings.Contains(lower, "://") || strings.Contains(lower, "/bot") || strings.ContainsAny(redacted, "\r\n") {
-		return "transport error"
+func sanitizeSleepError(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return "request canceled"
 	}
-	if len(redacted) > 256 {
-		return "transport error"
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "request timed out"
 	}
-	return redacted
+	return "retry sleep interrupted"
 }

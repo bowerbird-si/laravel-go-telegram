@@ -8,4 +8,7 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ### Added
 
-- The package scaffold.
+- Framework-free `telegram` core package (Go standard library only, `GOARCH=386`-compatible): all 10 immutable Telegram message builders (`Message`, `File`, `Location`, `Venue`, `Contact`, `Dice`, `Poll`, `MediaGroup`, `RichMessage`, `RichMessageDraft`), `Updates`, `BotToken`, `Endpoint`, `ChatID`, `Payload`, `Envelope`, UTF-8 chunking, order-preserving form and multipart encoding, HTTP client for all 19 Bot API endpoints, 429 retry handling, and fail-closed token redaction.
+- `laraveltelegram` adapter package for Laravel for Go (`go.laravel.com` v0.3.0): `"telegram"` notification channel, `Notifiable`, `ChatRoute`, `TELEGRAM_*` configuration, named bots for queued multi-bot delivery, `NotificationFailed` events, `Service`, and production credential/fake guards.
+- `telegramtest` stdlib-only testing fake with scripted Telegram errors and assertion helpers.
+- Full PHP parity verified against 93 shared PHP 8.5 fixtures (28 covered, 3 deliberate divergences, 0 planned), five fuzz targets, threat model, and user documentation.

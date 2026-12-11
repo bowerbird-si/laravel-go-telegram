@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -110,7 +112,8 @@ func (*BotToken) UnmarshalJSON([]byte) error {
 }
 
 // RedactToken replaces raw and percent-encoded occurrences of every token in
-// tokens, as well as any "/bot<token>" URL path segments, with "[redacted]".
+// tokens (including arbitrary percent-encodings and secret suffixes), as well
+// as any "/bot<token>" URL path segments, with "[redacted]".
 func RedactToken(text string, tokens ...string) string {
 	if text == "" {
 		return text
@@ -120,22 +123,47 @@ func RedactToken(text string, tokens ...string) string {
 		if tok == "" {
 			continue
 		}
-		out = strings.ReplaceAll(out, tok, redactedMarker)
-		if pe := url.PathEscape(tok); pe != tok {
-			out = strings.ReplaceAll(out, pe, redactedMarker)
-		}
-		if qe := url.QueryEscape(tok); qe != tok {
-			out = strings.ReplaceAll(out, qe, redactedMarker)
-		}
-		// Also redact the secret suffix after ':' when present and non-trivial.
+		out = redactSingleToken(out, tok)
 		if _, secretPart, ok := strings.Cut(tok, ":"); ok && len(secretPart) >= 6 {
-			out = strings.ReplaceAll(out, secretPart, redactedMarker)
-			if qe := url.QueryEscape(secretPart); qe != secretPart {
-				out = strings.ReplaceAll(out, qe, redactedMarker)
+			out = redactSingleToken(out, secretPart)
+		}
+	}
+	out = redactBotPathSegments(out)
+	// If percent-decoding reveals any active token (for example arbitrary
+	// hex-encoded characters like %41 or lowercase %3a), redact the decoded form
+	// or withhold the entire string fail-closed.
+	if containsPercentEncoding(out) {
+		if decoded, err := url.PathUnescape(out); err == nil && decoded != out {
+			for _, tok := range tokens {
+				if tok != "" && containsTokenFragment(decoded, tok) {
+					return redactedMarker
+				}
+			}
+		}
+		if decoded, err := url.QueryUnescape(out); err == nil && decoded != out {
+			for _, tok := range tokens {
+				if tok != "" && containsTokenFragment(decoded, tok) {
+					return redactedMarker
+				}
 			}
 		}
 	}
-	return redactBotPathSegments(out)
+	return out
+}
+
+func redactSingleToken(text, needle string) string {
+	out := strings.ReplaceAll(text, needle, redactedMarker)
+	for _, encoded := range []string{
+		url.PathEscape(needle),
+		url.QueryEscape(needle),
+		strings.ToLower(url.PathEscape(needle)),
+		strings.ToLower(url.QueryEscape(needle)),
+	} {
+		if encoded != "" && encoded != needle {
+			out = strings.ReplaceAll(out, encoded, redactedMarker)
+		}
+	}
+	return out
 }
 
 // asciiLower lowercases only ASCII letters so byte length and offsets match s exactly.
@@ -168,7 +196,6 @@ func redactBotPathSegments(s string) string {
 		}
 		pos := i + idx
 		after := pos + 4
-		// Check whether anything immediately follows "/bot" before delimiter.
 		end := after
 		for end < len(s) {
 			c := s[end]
@@ -190,18 +217,17 @@ func redactBotPathSegments(s string) string {
 }
 
 // SanitizePeerDescription filters an untrusted Telegram API error description
-// fail-closed so reflected tokens, URLs, percent-encoding, or control
-// characters cannot leak through [APIError].
+// fail-closed so reflected tokens, token fragments, URLs, percent-encoding, or
+// Unicode/ASCII control characters cannot leak through [APIError].
 func SanitizePeerDescription(desc, activeToken string) string {
 	if desc == "" {
 		return "no description given"
 	}
-	if len(desc) > 512 {
+	if len(desc) > 512 || !utf8.ValidString(desc) {
 		return "description withheld"
 	}
-	for i := range len(desc) {
-		c := desc[i]
-		if c < 0x20 || c == 0x7f {
+	for _, r := range desc {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' || unicode.In(r, unicode.Cf) {
 			return "description withheld"
 		}
 	}
@@ -265,22 +291,51 @@ func containsBotTokenShape(s string) bool {
 	return false
 }
 
+// containsTokenFragment checks for full tokens, URL-encoded forms, delimiter
+// segments (>= 5 bytes), and any 8-byte sliding window of the secret suffix.
 func containsTokenFragment(desc, token string) bool {
+	if token == "" {
+		return false
+	}
 	if strings.Contains(desc, token) {
 		return true
 	}
-	if pe := url.PathEscape(token); pe != "" && strings.Contains(desc, pe) {
-		return true
-	}
-	if qe := url.QueryEscape(token); qe != "" && strings.Contains(desc, qe) {
-		return true
-	}
-	if botID, secretPart, ok := strings.Cut(token, ":"); ok {
-		if len(secretPart) >= 6 && strings.Contains(desc, secretPart) {
+	for _, encoded := range []string{
+		url.PathEscape(token),
+		url.QueryEscape(token),
+		strings.ToLower(url.PathEscape(token)),
+		strings.ToLower(url.QueryEscape(token)),
+	} {
+		if encoded != "" && strings.Contains(desc, encoded) {
 			return true
 		}
+	}
+
+	secretPart := token
+	if botID, suffix, ok := strings.Cut(token, ":"); ok {
 		if len(botID) >= 6 && strings.Contains(desc, botID+":") {
 			return true
+		}
+		secretPart = suffix
+	}
+	if len(secretPart) >= 6 && strings.Contains(desc, secretPart) {
+		return true
+	}
+	// Check delimiter-separated segments of the secret suffix (length >= 5).
+	for _, seg := range strings.FieldsFunc(secretPart, func(r rune) bool {
+		return r == '-' || r == '_' || r == '.'
+	}) {
+		if len(seg) >= 5 && strings.Contains(desc, seg) {
+			return true
+		}
+	}
+	// Check every 8-byte sliding window of the secret suffix.
+	const windowLen = 8
+	if len(secretPart) >= windowLen {
+		for i := 0; i+windowLen <= len(secretPart); i++ {
+			if strings.Contains(desc, secretPart[i:i+windowLen]) {
+				return true
+			}
 		}
 	}
 	return false

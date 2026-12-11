@@ -141,7 +141,7 @@ In `APP_ENV=production`, the application refuses to start without a usable defau
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-23 tests · 93 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
+26 tests · 93 PHP fixtures · 5 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

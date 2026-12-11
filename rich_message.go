@@ -608,11 +608,22 @@ func (r RichMessage) When(condition bool, fn func(RichMessage) RichMessage) Rich
 	return r
 }
 
-// Err returns the first build error, if any.
-func (r RichMessage) Err() error { return r.s.validate() }
+// Err returns the first build or JSON encoding error on r, if any.
+func (r RichMessage) Err() error { return r.Validate() }
 
-// Validate checks r for build errors.
-func (r RichMessage) Validate() error { return r.s.validate() }
+// Validate checks r for build errors and verifies rich_message can be JSON-encoded.
+func (r RichMessage) Validate() error {
+	if err := r.s.validate(); err != nil {
+		return err
+	}
+	if _, err := encodeJSONString(r.rich); err != nil {
+		return &ValidationError{
+			Sentinel: ErrInvalidResponse,
+			Message:  fmt.Sprintf("telegram: encode rich_message: %v", err),
+		}
+	}
+	return nil
+}
 
 // GetPayloadValue returns the value for key in r's shared payload.
 func (r RichMessage) GetPayloadValue(key string) (any, bool) { return r.s.getPayloadValue(key) }

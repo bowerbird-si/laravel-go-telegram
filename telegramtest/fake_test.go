@@ -56,11 +56,18 @@ func TestFakeRecordsSendsDraftsAndScriptedFailures(t *testing.T) {
 		t.Fatalf("unexpected rate-limit error: %#v", apiErr)
 	}
 
-	// Updates response.
-	fake.SetUpdatesResponse(map[string]any{"ok": true, "result": []any{map[string]any{"update_id": 1}}})
-	upd, err := fake.FetchUpdates(context.Background(), telegram.NewUpdates().Latest())
-	if err != nil || upd["ok"] != true {
-		t.Fatalf("FetchUpdates: %v, %#v", err, upd)
+	// Updates response is deep-cloned so caller mutations do not affect subsequent fetches.
+	src := map[string]any{"ok": true, "result": []any{map[string]any{"update_id": 1}}}
+	fake.SetUpdatesResponse(src)
+	src["result"].([]any)[0].(map[string]any)["update_id"] = 99
+	upd1, err := fake.FetchUpdates(context.Background(), telegram.NewUpdates().Latest())
+	if err != nil || upd1["ok"] != true {
+		t.Fatalf("FetchUpdates: %v, %#v", err, upd1)
+	}
+	upd1["result"].([]any)[0].(map[string]any)["update_id"] = 42
+	upd2, err := fake.FetchUpdates(context.Background(), telegram.NewUpdates().Latest())
+	if err != nil || upd2["result"].([]any)[0].(map[string]any)["update_id"] != 1 {
+		t.Fatalf("FetchUpdates aliased nested map: %#v", upd2)
 	}
 
 	fake.Reset()

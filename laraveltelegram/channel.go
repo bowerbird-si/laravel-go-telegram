@@ -212,18 +212,17 @@ func sendToTelegram(ctx context.Context, route ChatRoute, envelope telegram.Enve
 	}
 
 	// Recipient precedence matches PHP's TelegramChannel::resolveRecipient():
-	// 1. chat_id already set on the message wins;
+	// 1. valid int or string chat_id already set on the message wins;
 	// 2. otherwise fall back to the recipient route;
 	// 3. otherwise skip cleanly with no requests sent.
 	resolved := envelope
-	if resolved.ToNotGiven() {
+	if _, hasValidChatID := resolved.ChatID(); !hasValidChatID {
 		target, ok := route.Target()
 		if !ok {
 			return nil
 		}
 		resolved = resolved.WithChatID(target)
 	}
-
 	chatID, _ := resolved.ChatID()
 	_, sendErr := From(ctx).Send(ctx, resolved)
 	if sendErr == nil {

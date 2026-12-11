@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strconv"
 )
@@ -380,6 +381,40 @@ func cloneValue(v any) any {
 	case []byte:
 		return slices.Clone(val)
 	default:
-		return v
+		if v == nil {
+			return nil
+		}
+		rv := reflect.ValueOf(v)
+		switch rv.Kind() {
+		case reflect.Slice:
+			if rv.IsNil() {
+				return v
+			}
+			cp := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+			for i := range rv.Len() {
+				elem := cloneValue(rv.Index(i).Interface())
+				if elem != nil {
+					cp.Index(i).Set(reflect.ValueOf(elem))
+				}
+			}
+			return cp.Interface()
+		case reflect.Map:
+			if rv.IsNil() {
+				return v
+			}
+			cp := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+			iter := rv.MapRange()
+			for iter.Next() {
+				val := cloneValue(iter.Value().Interface())
+				if val != nil {
+					cp.SetMapIndex(iter.Key(), reflect.ValueOf(val))
+				} else {
+					cp.SetMapIndex(iter.Key(), reflect.Zero(rv.Type().Elem()))
+				}
+			}
+			return cp.Interface()
+		default:
+			return v
+		}
 	}
 }
