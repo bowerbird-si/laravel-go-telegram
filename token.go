@@ -138,9 +138,22 @@ func RedactToken(text string, tokens ...string) string {
 	return redactBotPathSegments(out)
 }
 
+// asciiLower lowercases only ASCII letters so byte length and offsets match s exactly.
+func asciiLower(s string) string {
+	b := make([]byte, len(s))
+	for i := range len(s) {
+		c := s[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		b[i] = c
+	}
+	return string(b)
+}
+
 // redactBotPathSegments redacts "/bot<non-delim>" URL segments case-insensitively.
 func redactBotPathSegments(s string) string {
-	lower := strings.ToLower(s)
+	lower := asciiLower(s)
 	if !strings.Contains(lower, "/bot") {
 		return s
 	}

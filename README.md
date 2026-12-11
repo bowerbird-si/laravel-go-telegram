@@ -42,7 +42,7 @@ Follows [laravel-notification-channels/telegram](https://github.com/laravel-noti
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| partial | 31 | 22 | 0 | 9 | 93 | 2026-12-11 |
+| partial | 31 | 26 | 0 | 5 | 93 | 2026-12-11 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-telegram/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -64,7 +64,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-telegram/blob/main/do
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-10 tests · 93 PHP fixtures (counted by `kit readme`)
+17 tests · 93 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

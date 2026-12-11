@@ -90,7 +90,7 @@ func ParseEndpoint(raw string) (Endpoint, error) {
 		return Endpoint{}, &EndpointError{Reason: "scheme must be https (or http on a numeric loopback IP)"}
 	}
 
-	if u.RawPath != "" || strings.Contains(u.Path, "%") || strings.Contains(u.Path, "\\") {
+	if u.RawPath != "" || strings.ContainsAny(raw, "%\\") || strings.Contains(u.Path, "\\") {
 		return Endpoint{}, &EndpointError{Reason: "path must not contain percent-encoding or backslashes"}
 	}
 

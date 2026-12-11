@@ -188,9 +188,21 @@ tests = [
 [[ability]]
 id = "message.chunking"
 upstream = "TelegramMessage::chunk(), shouldChunk(), chunked delivery with reply_markup on final chunk"
-status = "planned"
+status = "covered"
 core = true
-
+tests = [
+  "conformance_builders_test.go::TestConformanceMessagesAndChunking",
+  "conformance_client_test.go::TestConformanceChunkedDeliveryWire",
+  "testdata/conformance/message.json#message:chunk:short-no-split",
+  "testdata/conformance/message.json#message:chunk:multibyte-utf8",
+  "testdata/conformance/message.json#message:chunk:newline-over-space",
+  "testdata/conformance/message.json#message:chunk:space-over-hard-split",
+  "testdata/conformance/message.json#message:chunk:delimiter-on-boundary",
+  "testdata/conformance/message.json#message:chunk:delimiter-free-tail",
+  "testdata/conformance/message.json#message:chunk:single-char",
+  "testdata/conformance/message.json#message:chunk:reply-markup-last-only",
+  "testdata/conformance/message.json#message:chunk:clamp-over-4096",
+]
 [[ability]]
 id = "message.view"
 upstream = "TelegramMessage::view(), TelegramFile::view(), TelegramRichMessage::view()"
@@ -313,8 +325,14 @@ tests = [
 [[ability]]
 id = "rich_message_draft.builder_and_finalize"
 upstream = "TelegramRichMessageDraft::create(), draftId(), canStop(), keepOnStop(), send(), finalize()"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "conformance_builders_test.go::TestConformanceRichMessagesAndDraftBuilders",
+  "conformance_client_test.go::TestConformanceRichMessageDraftSendAndFinalizeWire",
+  "testdata/conformance/rich_message.json#rich-message-draft:builder-and-errors",
+  "testdata/conformance/rich_message.json#rich-message-draft:send-and-finalize-wire",
+]
 
 [[ability]]
 id = "updates.builder"
@@ -333,15 +351,36 @@ tests = [
 [[ability]]
 id = "client.endpoints_and_encoding"
 upstream = "Telegram client config, all 19 Bot API endpoints, form_params JSON encoding, multipart encoding"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_client_test.go::TestConformanceClientEndpointsErrorsAndRetries",
+  "conformance_client_test.go::TestClientMultipartWireEncoding",
+  "testdata/conformance/client.json#client:config:base-uri",
+  "testdata/conformance/client.json#client:endpoints:all",
+]
 
 [[ability]]
 id = "client.errors_and_retries"
 upstream = "Telegram 429 retry_after handling, CouldNotSendNotification errors, decodeResponse(), token redaction"
-status = "planned"
+status = "covered"
 core = true
-
+tests = [
+  "conformance_client_test.go::TestConformanceClientEndpointsErrorsAndRetries",
+  "client_test.go::TestTokenRedactionEverywhere",
+  "client_test.go::TestSecurityValidationAndBounds",
+  "testdata/conformance/client.json#client:error:missing-token",
+  "testdata/conformance/client.json#client:error:400-description",
+  "testdata/conformance/client.json#client:error:400-no-description",
+  "testdata/conformance/client.json#client:error:400-invalid-json",
+  "testdata/conformance/client.json#client:error:502-server",
+  "testdata/conformance/client.json#client:retry:429-recovers",
+  "testdata/conformance/client.json#client:retry:429-default-delay",
+  "testdata/conformance/client.json#client:retry:429-malformed-delay",
+  "testdata/conformance/client.json#client:retry:429-exhausted",
+  "testdata/conformance/client.json#client:retry:429-above-cap",
+  "testdata/conformance/client.json#client:decode-response",
+]
 # ------------------------------------------------------------------------------
 # Laravel adapter (Channel, ServiceProvider, Facade)
 # ------------------------------------------------------------------------------
