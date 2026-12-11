@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
 ### Added
 
 - Framework-free `telegram` core package (Go standard library only, `GOARCH=386`-compatible): all 10 immutable Telegram message builders (`Message`, `File`, `Location`, `Venue`, `Contact`, `Dice`, `Poll`, `MediaGroup`, `RichMessage`, `RichMessageDraft`), `Updates`, `BotToken`, `Endpoint`, `ChatID`, `Payload`, `Envelope`, UTF-8 chunking, order-preserving form and multipart encoding, HTTP client for all 19 Bot API endpoints, 429 retry handling, and fail-closed token redaction.
