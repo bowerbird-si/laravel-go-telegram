@@ -1,0 +1,235 @@
+# The PHP parity contract for this port. Format: the kit's parity/README.md.
+# Validate with `scripts/kit parity validate`; the README's parity table is generated from it.
+schema = 1
+
+[upstream]
+package = "laravel-notification-channels/telegram"
+version = "8.0.0"
+commit = "eea15cb6275aeb03bcba3481a3dde05bfb105800"
+license = "MIT"
+url = "https://github.com/laravel-notification-channels/telegram"
+
+[fixtures]
+# The fixtures come from their owner, laravel-rust-telegram v0.1.0. `scripts/kit parity sync`
+# copies them into `path` and updates `count`; the owner's ability ids are shared.
+count = 93
+source = "github.com/bowerbird-si/laravel-rust-telegram@e944cbb504507681caf2a26e814b388d46cf511c:conformance/fixtures"
+path = "testdata/conformance"
+
+[parity]
+level = "partial"
+verified = 2026-12-11
+
+# ------------------------------------------------------------------------------
+# Enums
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "enum.parse_mode"
+upstream = "ParseMode enum (Markdown, HTML, MarkdownV2)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "enum.file_type"
+upstream = "FileType enum (9 file types and FileType::toArray)"
+status = "planned"
+core = true
+
+# ------------------------------------------------------------------------------
+# Shared logic (HasSharedLogic / TelegramBase)
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "shared.to"
+upstream = "HasSharedLogic::to(int|string) and toNotGiven()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "shared.parse_mode"
+upstream = "HasSharedLogic::parseMode(ParseMode|string) and normal()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "shared.keyboard"
+upstream = "HasSharedLogic::keyboard() and keyboardMarkup()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "shared.inline_buttons"
+upstream = "HasSharedLogic::button(), buttonWithCallback(), buttonWithWebApp(), disabledButton()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "shared.force_reply"
+upstream = "HasSharedLogic::forceReply(bool)"
+status = "planned"
+core = false
+
+[[ability]]
+id = "shared.send_options"
+upstream = "HasSharedLogic::disableNotification(), businessConnectionId(), messageThreadId(), directMessagesTopicId(), protectContent(), allowPaidBroadcast(), messageEffectId(), replyParameters(), suggestedPostParameters()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "shared.ephemeral"
+upstream = "HasSharedLogic::ephemeralMessageParameters(), receiverUserId(), callbackQueryId(), replaceCallbackQueryMessage()"
+status = "planned"
+core = false
+
+[[ability]]
+id = "shared.token_options_and_conditions"
+upstream = "HasSharedLogic::token(), hasToken(), options(), sendWhen(), canSend(), Conditionable::when()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "shared.on_error"
+upstream = "HasSharedLogic::onError(callable)"
+status = "planned"
+core = false
+
+# ------------------------------------------------------------------------------
+# Text messages (TelegramMessage)
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "message.create_and_content"
+upstream = "TelegramMessage::create(), content(), line(), lineIf(), entities(), linkPreviewOptions()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "message.escaping"
+upstream = "TelegramMessage::escapedLine(), escapeMarkdown(), escapeLegacyMarkdown()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "message.chunking"
+upstream = "TelegramMessage::chunk(), shouldChunk(), chunked delivery with reply_markup on final chunk"
+status = "planned"
+core = true
+
+[[ability]]
+id = "message.view"
+upstream = "TelegramMessage::view(), TelegramFile::view(), TelegramRichMessage::view()"
+status = "planned"
+core = false
+
+# ------------------------------------------------------------------------------
+# File messages (TelegramFile)
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "file.builder_and_helpers"
+upstream = "TelegramFile::create(), content(), file(), fileId(), url(), photo(), audio(), document(), video(), animation(), voice(), videoNote(), sticker(), livePhoto(), captionEntities(), showCaptionAboveMedia()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "file.multipart_and_caption_stripping"
+upstream = "TelegramFile::hasFile(), toMultipart(), caption stripping for VideoNote and Sticker"
+status = "planned"
+core = true
+
+# ------------------------------------------------------------------------------
+# Other message builders
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "location.builder"
+upstream = "TelegramLocation::create(), latitude(), longitude(), horizontalAccuracy(), livePeriod(), heading(), proximityAlertRadius()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "venue.builder"
+upstream = "TelegramVenue::create(), latitude(), longitude(), title(), address(), foursquareId(), foursquareType(), googlePlaceId(), googlePlaceType()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "contact.builder"
+upstream = "TelegramContact::create(), phoneNumber(), firstName(), lastName(), vCard()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "dice.builder"
+upstream = "TelegramDice::create(), emoji()"
+status = "planned"
+core = false
+
+[[ability]]
+id = "poll.builder"
+upstream = "TelegramPoll::create(), question(), choices(), description*(), explanation*(), type(), quiz(), voting flags, countryCodes(), openPeriod(), closeDate(), media(), explanationMedia()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "media_group.builder"
+upstream = "TelegramMediaGroup::create(), photo(), video(), audio(), document(), livePhoto(), hasAttachments(), allowedPayload(), multipart uploads"
+status = "planned"
+core = false
+
+[[ability]]
+id = "rich_message.builder"
+upstream = "TelegramRichMessage::create(), markdown(), html(), rtl(), skipEntityDetection(), media(), all 22 block builders, getRichMessage()"
+status = "planned"
+core = false
+
+[[ability]]
+id = "rich_message_draft.builder_and_finalize"
+upstream = "TelegramRichMessageDraft::create(), draftId(), canStop(), keepOnStop(), send(), finalize()"
+status = "planned"
+core = false
+
+[[ability]]
+id = "updates.builder"
+upstream = "TelegramUpdates::create(), limit(), latest(), options(), get()"
+status = "planned"
+core = true
+
+# ------------------------------------------------------------------------------
+# HTTP Client (Telegram)
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "client.endpoints_and_encoding"
+upstream = "Telegram client config, all 19 Bot API endpoints, form_params JSON encoding, multipart encoding"
+status = "planned"
+core = true
+
+[[ability]]
+id = "client.errors_and_retries"
+upstream = "Telegram 429 retry_after handling, CouldNotSendNotification errors, decodeResponse(), token redaction"
+status = "planned"
+core = true
+
+# ------------------------------------------------------------------------------
+# Laravel adapter (Channel, ServiceProvider, Facade)
+# ------------------------------------------------------------------------------
+
+[[ability]]
+id = "channel.send_and_routing"
+upstream = "TelegramChannel::send(), routeNotificationFor('telegram'), plain string coercion, sendWhen skip, per-message token override, NotificationFailed event"
+status = "planned"
+core = true
+
+[[ability]]
+id = "provider.config_and_registration"
+upstream = "TelegramServiceProvider configuration (token, base_uri, timeouts) and channel registration"
+status = "planned"
+core = true
+
+[[ability]]
+id = "facade.telegram"
+upstream = "NotificationChannels\\Telegram\\Facades\\Telegram static facade"
+status = "planned"
+core = false
