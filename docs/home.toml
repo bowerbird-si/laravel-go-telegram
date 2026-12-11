@@ -1,0 +1,71 @@
+tagline = "Telegram Bot API notification channel for Go and Laravel for Go"
+lead = "Go port of `laravel-notification-channels/telegram` 8.0.0, verified against 93 shared PHP 8.5 fixtures. Includes a standard-library-only core with 10 fluent message builders, chunking, multipart uploads, 429 retries, a Laravel for Go v0.3.0 channel, and an in-memory test fake."
+install = "go get github.com/bowerbird-si/laravel-go-telegram"
+
+[[feature]]
+title = "Standard-library core"
+text = "The root `telegram` package imports only the Go standard library and builds on 32-bit `GOARCH=386`. Use it standalone or with Laravel for Go."
+
+[[feature]]
+title = "93 PHP parity fixtures"
+text = "All 10 immutable builders match PHP's payloads, Markdown and MarkdownV2 escaping, UTF-8 chunking, multipart parts, 429 retries, and channel routing."
+
+[[feature]]
+title = "19 Bot API methods"
+text = "Send text, files, locations, venues, contacts, dice, polls, media groups, rich messages, streaming drafts, chat actions, edits, deletions, and `getUpdates`."
+
+[[feature]]
+title = "Laravel for Go v0.3.0 channel"
+text = "`laraveltelegram` registers the `\"telegram\"` notification channel, `TELEGRAM_*` configuration, named bots for queued delivery, and `NotificationFailed` events."
+
+[[feature]]
+title = "Token redaction everywhere"
+text = "`BotToken` never prints in logs, `%+v`, or JSON. Transport `*url.Error` messages, peer error bodies, and serialized queued payloads never leak credentials."
+
+[[feature]]
+title = "In-memory testing fake"
+text = "`telegramtest.New()` and `laraveltelegram.Fake(client)` record sends and script Telegram API errors with no network calls, and production refuses fakes."
+
+[[example]]
+title = "Build a Telegram message"
+text = "Immutable fluent builders produce PHP-compatible payloads with inline buttons, keyboards, and formatting."
+lang = "go"
+code = '''
+message := telegram.NewMessage().
+	To(12345).
+	ParseMode(telegram.ParseModeMarkdown).
+	Line("Hello there!").
+	Line("Your invoice has been *PAID*.").
+	Button("View Invoice", "https://example.com/invoices/42").
+	ButtonWithCallback("Download PDF", "download_invoice_42", telegram.WithButtonStyle("primary"))
+
+raw, err := json.Marshal(message.ToPayload())
+'''
+
+[[example]]
+title = "Laravel for Go channel and failure listener"
+text = "Register `laraveltelegram.New()` in `bootstrap/app.go` and handle `laraveltelegram.NotificationFailed` events."
+lang = "go"
+code = '''
+laravel.Options{
+	Packages: []laravel.Package{laraveltelegram.New()},
+	Listeners: []laravel.Listener{
+		laravel.Listen(func(ctx context.Context, e laraveltelegram.NotificationFailed) error {
+			slog.ErrorContext(ctx, "Telegram notification failed", "chat_id", e.To.String(), "method", e.Method)
+			return nil
+		}),
+	},
+}
+'''
+
+[[example]]
+title = "Test without a bot token"
+text = "`laraveltelegram.Fake(client)` runs only in `APP_ENV=testing` and supports scripted API errors."
+lang = "go"
+code = '''
+fake := laraveltelegram.Fake(client)
+fake.FailChatInt(99999, telegramtest.FailureChatNotFound())
+
+err := notification.Send(client.Context(), InvoicePaid{InvoiceID: 42}, user)
+fake.AssertSentToInt(t, 12345)
+'''
