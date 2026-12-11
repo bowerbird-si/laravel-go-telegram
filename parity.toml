@@ -17,7 +17,7 @@ source = "github.com/bowerbird-si/laravel-rust-telegram@e944cbb504507681caf2a26e
 path = "testdata/conformance"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-11
 
 # ------------------------------------------------------------------------------
@@ -150,8 +150,9 @@ tests = [
 [[ability]]
 id = "shared.on_error"
 upstream = "HasSharedLogic::onError(callable)"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go queued notification payloads serialize through encoding/json/v2 and cannot hold closures. Listen for laraveltelegram.NotificationFailed events or inspect the error returned by direct sends instead."
 
 # ------------------------------------------------------------------------------
 # Text messages (TelegramMessage)
@@ -206,8 +207,9 @@ tests = [
 [[ability]]
 id = "message.view"
 upstream = "TelegramMessage::view(), TelegramFile::view(), TelegramRichMessage::view()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Template rendering in Laravel for Go is decoupled from notification builders. Render the template first (for example with goblade or html/template) and pass the rendered string to Content() or HTML()."
 
 # ------------------------------------------------------------------------------
 # File messages (TelegramFile)
@@ -388,17 +390,31 @@ tests = [
 [[ability]]
 id = "channel.send_and_routing"
 upstream = "TelegramChannel::send(), routeNotificationFor('telegram'), plain string coercion, sendWhen skip, per-message token override, NotificationFailed event"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laraveltelegram/laraveltelegram_test.go::TestConformanceChannelMatchesPHPFixtures",
+  "laraveltelegram/laraveltelegram_test.go::TestNamedBotsQueuedRoundTripAndDraftFailures",
+  "testdata/conformance/channel.json#channel:plain-string-and-route",
+  "testdata/conformance/channel.json#channel:skip-when-send-when-false",
+  "testdata/conformance/channel.json#channel:skip-when-no-recipient",
+  "testdata/conformance/channel.json#channel:token-override",
+  "testdata/conformance/channel.json#channel:failure-dispatches-event-and-rethrows",
+]
 
 [[ability]]
 id = "provider.config_and_registration"
 upstream = "TelegramServiceProvider configuration (token, base_uri, timeouts) and channel registration"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "laraveltelegram/laraveltelegram_test.go::TestProviderConfigProductionGuardsAndSecretRedaction",
+  "telegramtest/fake_test.go::TestFakeRecordsSendsDraftsAndScriptedFailures",
+]
 
 [[ability]]
 id = "facade.telegram"
 upstream = "NotificationChannels\\Telegram\\Facades\\Telegram static facade"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go resolves services from context with laraveltelegram.From(ctx) and package helpers (Send, FinalizeDraft, FetchUpdates) instead of static facades."
