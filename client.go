@@ -149,6 +149,17 @@ func WithSleeper(fn func(context.Context, time.Duration) error) ClientOption {
 // single request and never mutate the shared Client. String, GoString, Format,
 // and LogValue never print the bot token or custom endpoint paths.
 type Client struct {
+	get func() *clientState
+}
+
+func (c *Client) loadState() *clientState {
+	if c == nil || c.get == nil {
+		return nil
+	}
+	return c.get()
+}
+
+type clientState struct {
 	token      BotToken
 	endpoint   Endpoint
 	httpClient *http.Client
@@ -225,11 +236,14 @@ func NewClientWithToken(token BotToken, opts ...ClientOption) (*Client, error) {
 		}
 	}
 
-	return &Client{
+	st := &clientState{
 		token:      token,
 		endpoint:   cfg.endpoint,
 		httpClient: hc,
 		sleeper:    cfg.sleeper,
+	}
+	return &Client{
+		get: func() *clientState { return st },
 	}, nil
 }
 
@@ -254,49 +268,61 @@ func defaultSleep(ctx context.Context, d time.Duration) error {
 // BaseURI returns the canonical Bot API base URI without a trailing slash.
 // PHP equivalent: Telegram::getApiBaseUri().
 func (c *Client) BaseURI() string {
-	if c == nil {
+	st := c.loadState()
+	if st == nil {
 		return DefaultBaseURI
 	}
-	return c.endpoint.BaseURI()
+	return st.endpoint.BaseURI()
 }
 
 // Endpoint returns the validated [Endpoint].
 func (c *Client) Endpoint() Endpoint {
-	if c == nil {
+	st := c.loadState()
+	if st == nil {
 		return DefaultEndpoint()
 	}
-	return c.endpoint
+	return st.endpoint
 }
 
 // HasToken reports whether c has a default bot token configured.
 func (c *Client) HasToken() bool {
-	return c != nil && !c.token.IsZero()
+	st := c.loadState()
+	return st != nil && !st.token.IsZero()
 }
 
 // String returns a redacted summary without the bot token or custom endpoint path.
-func (c Client) String() string {
+func (c *Client) String() string {
+	if c == nil {
+		return "telegram.Client(<nil>)"
+	}
+	st := c.loadState()
+	if st == nil {
+		return "telegram.Client(<uninitialized>)"
+	}
 	tokState := "unset"
-	if !c.token.IsZero() {
+	if !st.token.IsZero() {
 		tokState = "set"
 	}
-	return fmt.Sprintf("telegram.Client{endpoint:%s, token:%s}", c.endpoint.String(), tokState)
+	return fmt.Sprintf("telegram.Client{endpoint:%s, token:%s}", st.endpoint.String(), tokState)
 }
 
 // GoString returns a redacted summary for %#v formatting.
-func (c Client) GoString() string { return c.String() }
+func (c *Client) GoString() string { return c.String() }
 
-// Format writes the redacted summary for every fmt verb on both Client and *Client.
-func (c Client) Format(f fmt.State, _ rune) { formatSafe(f, c.String()) }
+// Format writes the redacted summary for every fmt verb. Because Client stores
+// its fields behind an unexported pointer, formatting a dereferenced value *c
+// with %#v or %+v cannot expose the bot token or custom endpoint path either.
+func (c *Client) Format(f fmt.State, _ rune) { formatSafe(f, c.String()) }
 
 // LogValue implements [slog.LogValuer] with secrets redacted.
-func (c Client) LogValue() slog.Value { return logValueSafe(c.String()) }
+func (c *Client) LogValue() slog.Value { return logValueSafe(c.String()) }
 
 // Send delivers any builder wrapped in envelope, handling chunked text
 // messages (with reply_markup on the final chunk only and 1s inter-chunk
 // pauses), multipart file and media-group uploads, rich message draft ID
 // validation, and per-message token overrides without mutating c.
 func (c *Client) Send(ctx context.Context, envelope Envelope) (SendResult, error) {
-	if c == nil || c.httpClient == nil {
+	if st := c.loadState(); st == nil || st.httpClient == nil {
 		return SendResult{}, &CommunicationError{Message: "client is not initialized: construct with NewClient"}
 	}
 	if envelope.IsZero() {
@@ -400,7 +426,11 @@ func (c *Client) Send(ctx context.Context, envelope Envelope) (SendResult, error
 		return SendResult{Response: resp, Responses: []map[string]any{resp}}, nil
 
 	case KindRichMessage:
-		resp, err := c.sendFormWithToken(ctx, "sendRichMessage", envelope.richMessage.ToPayload(), tokenOverride)
+		payload, err := envelope.richMessage.checkedPayload()
+		if err != nil {
+			return SendResult{}, err
+		}
+		resp, err := c.sendFormWithToken(ctx, "sendRichMessage", payload, tokenOverride)
 		if err != nil {
 			return SendResult{}, err
 		}
@@ -445,7 +475,7 @@ func (c *Client) sendChunkedMessage(ctx context.Context, msg Message, tokenOverr
 		responses = append(responses, resp)
 
 		if i != lastIdx {
-			sleepFn := c.sleeper
+			sleepFn := c.loadState().sleeper
 			if sleepFn == nil {
 				sleepFn = defaultSleep
 			}
@@ -467,7 +497,7 @@ func (c *Client) sendChunkedMessage(ctx context.Context, msg Message, tokenOverr
 //
 // PHP equivalent: TelegramRichMessageDraft::finalize().
 func (c *Client) FinalizeDraft(ctx context.Context, draft RichMessageDraft) (map[string]any, error) {
-	if c == nil || c.httpClient == nil {
+	if st := c.loadState(); st == nil || st.httpClient == nil {
 		return nil, &CommunicationError{Message: "client is not initialized: construct with NewClient"}
 	}
 	payload, err := draft.FinalizePayload()
@@ -657,22 +687,23 @@ func (c *Client) sendMultipartWithToken(ctx context.Context, method string, part
 }
 
 func (c *Client) execute(ctx context.Context, method, contentType string, body []byte, tokenOverride *BotToken) (map[string]any, error) {
-	if c == nil || c.httpClient == nil {
+	st := c.loadState()
+	if st == nil || st.httpClient == nil {
 		return nil, &CommunicationError{Message: "client is not initialized: construct with NewClient"}
 	}
-	tok := c.token
+	tok := st.token
 	if tokenOverride != nil && !tokenOverride.IsZero() {
 		tok = *tokenOverride
 	}
-	targetURL, err := c.endpoint.MethodURL(tok, method)
+	targetURL, err := st.endpoint.MethodURL(tok, method)
 	if err != nil {
 		return nil, err
 	}
-	if !c.endpoint.MatchesURL(targetURL) {
+	if !st.endpoint.MatchesURL(targetURL) {
 		return nil, &EndpointError{Reason: "request URL does not match configured endpoint"}
 	}
 	rawToken := tok.ExposeSecret()
-	sleepFn := c.sleeper
+	sleepFn := st.sleeper
 	if sleepFn == nil {
 		sleepFn = defaultSleep
 	}
@@ -686,7 +717,7 @@ func (c *Client) execute(ctx context.Context, method, contentType string, body [
 		req.Header.Set("Content-Type", contentType)
 		req.Header.Set("Accept", "application/json")
 
-		resp, err := c.httpClient.Do(req)
+		resp, err := st.httpClient.Do(req)
 		if err != nil {
 			return nil, &CommunicationError{Message: sanitizeTransportError(err)}
 		}

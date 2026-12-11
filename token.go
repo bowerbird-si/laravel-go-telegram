@@ -129,26 +129,53 @@ func RedactToken(text string, tokens ...string) string {
 		}
 	}
 	out = redactBotPathSegments(out)
-	// If percent-decoding reveals any active token (for example arbitrary
-	// hex-encoded characters like %41 or lowercase %3a), redact the decoded form
-	// or withhold the entire string fail-closed.
+	// Leniently percent-decode valid %XX sequences even when unrelated malformed
+	// % escapes appear elsewhere in out, withholding the string fail-closed if
+	// any active token or fragment appears after decoding.
 	if containsPercentEncoding(out) {
-		if decoded, err := url.PathUnescape(out); err == nil && decoded != out {
-			for _, tok := range tokens {
-				if tok != "" && containsTokenFragment(decoded, tok) {
-					return redactedMarker
-				}
-			}
-		}
-		if decoded, err := url.QueryUnescape(out); err == nil && decoded != out {
-			for _, tok := range tokens {
-				if tok != "" && containsTokenFragment(decoded, tok) {
-					return redactedMarker
+		for _, plusAsSpace := range []bool{false, true} {
+			decoded := lenientPercentDecode(out, plusAsSpace)
+			if decoded != out {
+				for _, tok := range tokens {
+					if tok != "" && containsTokenFragment(decoded, tok) {
+						return redactedMarker
+					}
 				}
 			}
 		}
 	}
 	return out
+}
+
+func lenientPercentDecode(s string, plusAsSpace bool) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); {
+		if s[i] == '%' && i+2 < len(s) && isHexDigit(s[i+1]) && isHexDigit(s[i+2]) {
+			b.WriteByte((hexVal(s[i+1]) << 4) | hexVal(s[i+2]))
+			i += 3
+			continue
+		}
+		if plusAsSpace && s[i] == '+' {
+			b.WriteByte(' ')
+			i++
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
+	}
+	return b.String()
+}
+
+func hexVal(b byte) byte {
+	switch {
+	case b >= '0' && b <= '9':
+		return b - '0'
+	case b >= 'a' && b <= 'f':
+		return b - 'a' + 10
+	default:
+		return b - 'A' + 10
+	}
 }
 
 func redactSingleToken(text, needle string) string {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"path"
 	"strconv"
@@ -64,9 +65,22 @@ func formatFormValue(v any) (string, bool, error) {
 	case uint64:
 		return strconv.FormatUint(val, 10), true, nil
 	case float64:
+		if math.IsNaN(val) || math.IsInf(val, 0) {
+			return "", false, &ValidationError{
+				Sentinel: ErrInvalidResponse,
+				Message:  "telegram: non-finite float value (NaN/Inf) is not supported",
+			}
+		}
 		return strconv.FormatFloat(val, 'f', -1, 64), true, nil
 	case float32:
-		return strconv.FormatFloat(float64(val), 'f', -1, 32), true, nil
+		f := float64(val)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return "", false, &ValidationError{
+				Sentinel: ErrInvalidResponse,
+				Message:  "telegram: non-finite float value (NaN/Inf) is not supported",
+			}
+		}
+		return strconv.FormatFloat(f, 'f', -1, 32), true, nil
 	case json.Number:
 		return val.String(), true, nil
 	case ChatID:

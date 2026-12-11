@@ -1,19 +1,21 @@
 package telegram
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 )
 
 func unmarshalBuilderEnvelope(data []byte, want EnvelopeKind) (Envelope, error) {
-	var env Envelope
-	if err := json.Unmarshal(data, &env); err != nil {
-		return Envelope{}, err
-	}
-	if env.IsZero() {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
 		return Envelope{}, nil
 	}
-	if env.kind != want {
+	var env Envelope
+	if err := json.Unmarshal(trimmed, &env); err != nil {
+		return Envelope{}, err
+	}
+	if env.IsZero() || env.kind != want {
 		return Envelope{}, fmt.Errorf("telegram: expected %q JSON payload, got %q", want, env.kind)
 	}
 	return env, nil

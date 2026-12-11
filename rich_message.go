@@ -434,6 +434,20 @@ func (r RichMessage) RichMessage() Payload {
 // encoding rich_message as a JSON object ("{}" when empty).
 //
 // PHP equivalent: TelegramRichMessage::toArray().
+func (r RichMessage) checkedPayload() (Payload, error) {
+	if err := r.s.validate(); err != nil {
+		return Payload{}, err
+	}
+	encoded, err := encodeJSONString(r.rich)
+	if err != nil {
+		return Payload{}, &ValidationError{
+			Sentinel: ErrInvalidResponse,
+			Message:  fmt.Sprintf("telegram: encode rich_message: %v", err),
+		}
+	}
+	return r.s.payload.Set("rich_message", encoded), nil
+}
+
 func (r RichMessage) ToPayload() Payload {
 	encoded, err := encodeJSONString(r.rich)
 	if err != nil {
@@ -882,7 +896,8 @@ func (d RichMessageDraft) ToMap() map[string]any { return d.ToPayload().ToMap() 
 //
 // PHP equivalent: TelegramRichMessageDraft::send() precondition checks.
 func (d RichMessageDraft) CheckedDraftPayload() (Payload, error) {
-	if err := d.Validate(); err != nil {
+	payload, err := d.inner.checkedPayload()
+	if err != nil {
 		return Payload{}, err
 	}
 	raw, ok := d.inner.s.getPayloadValue("draft_id")
@@ -898,7 +913,7 @@ func (d RichMessageDraft) CheckedDraftPayload() (Payload, error) {
 			Message:  "Invalid rich message draft identifier: 0. It must be a non-zero integer.",
 		}
 	}
-	return d.ToPayload(), nil
+	return payload, nil
 }
 
 func isNonZeroInt(v any) bool {
@@ -928,11 +943,11 @@ func isNonZeroInt(v any) bool {
 //
 // PHP equivalent: TelegramRichMessageDraft::finalize() payload preparation.
 func (d RichMessageDraft) FinalizePayload() (Payload, error) {
-	if err := d.Validate(); err != nil {
+	payload, err := d.inner.checkedPayload()
+	if err != nil {
 		return Payload{}, err
 	}
-	p := d.ToPayload().Delete("draft_id").Delete("can_stop").Delete("keep_on_stop")
-	return p, nil
+	return payload.Delete("draft_id").Delete("can_stop").Delete("keep_on_stop"), nil
 }
 
 // AsRichMessage converts d into a permanent [RichMessage] dropping draft-only

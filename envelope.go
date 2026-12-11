@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -536,17 +537,27 @@ func (e Envelope) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON restores e from queued notification JSON.
 func (e *Envelope) UnmarshalJSON(data []byte) error {
-	if string(data) == "null" {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
 		*e = Envelope{}
 		return nil
 	}
 	var ser serializedEnvelope
-	if err := json.Unmarshal(data, &ser); err != nil {
+	if err := json.Unmarshal(trimmed, &ser); err != nil {
 		return err
 	}
 	if ser.Kind == "" {
-		*e = Envelope{}
-		return nil
+		if ser.Shared.TokenRedacted {
+			return &ValidationError{
+				Sentinel: ErrRedactedToken,
+				Message:  "per-message raw token overrides cannot be serialized for queued delivery; configure a named bot instead",
+			}
+		}
+		if bytes.Equal(trimmed, []byte("{}")) {
+			*e = Envelope{}
+			return nil
+		}
+		return errors.New("telegram: envelope JSON missing kind")
 	}
 	sh := sharedFromSerialized(ser.Shared)
 	switch ser.Kind {

@@ -197,8 +197,17 @@ type serializedShared struct {
 }
 
 func (s shared) toSerialized() serializedShared {
+	p := s.payload
+	// Drop non-int/non-string chat_id values (such as float64 or bool set via
+	// Options) before JSON encoding so queued deliveries resolve recipients
+	// identically to synchronous sends instead of coercing float64(42) to int.
+	if rawChatID, ok := p.Get("chat_id"); ok && rawChatID != nil {
+		if _, valid := chatIDFromAny(rawChatID); !valid {
+			p = p.Delete("chat_id")
+		}
+	}
 	return serializedShared{
-		Payload:             s.payload,
+		Payload:             p,
 		Keyboards:           slices.Clone(s.keyboards),
 		Buttons:             slices.Clone(s.buttons),
 		EphemeralParameters: s.ephemeralParameters,
@@ -249,6 +258,14 @@ func (s shared) validate() error {
 		return &ValidationError{
 			Sentinel: ErrRedactedToken,
 			Message:  "per-message raw token overrides cannot be serialized for queued delivery; configure a named bot instead",
+		}
+	}
+	for _, e := range s.payload.Entries() {
+		if _, _, err := formatFormValue(e.Value); err != nil {
+			return &ValidationError{
+				Sentinel: ErrInvalidResponse,
+				Message:  fmt.Sprintf("telegram: invalid payload value for %q: %v", e.Key, err),
+			}
 		}
 	}
 	return nil

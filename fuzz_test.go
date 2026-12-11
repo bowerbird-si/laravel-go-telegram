@@ -88,7 +88,7 @@ func FuzzReplyAndRedaction(f *testing.F) {
 			}
 		}
 		redacted := telegram.RedactToken(string(body), tok)
-		if strings.Contains(redacted, tok) || strings.Contains(redacted, "ALPHA-BRAVO-CHARLIE") {
+		if strings.Contains(redacted, tok) || strings.Contains(redacted, "ALPHA-BRAVO-CHARLIE") || strings.Contains(redacted, "123456%3aALPHA") {
 			t.Fatalf("RedactToken left token in output: %q", redacted)
 		}
 	})
@@ -124,20 +124,26 @@ func FuzzChunkText(f *testing.F) {
 func FuzzEnvelopeJSON(f *testing.F) {
 	f.Add([]byte(`{"kind":"message","shared":{"payload":{"chat_id":12345}},"text":"hi"}`))
 	f.Add([]byte(`{"kind":"message","shared":{"payload":{"chat_id":12345},"token_redacted":true},"text":"hi"}`))
+	f.Add([]byte(`{"shared":{"token_redacted":true}}`))
 	f.Add([]byte(`{"kind":"rich_message_draft","shared":{"payload":{"draft_id":0}}}`))
 	f.Add([]byte(`null`))
 	f.Add([]byte(`{}`))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var env telegram.Envelope
-		if err := json.Unmarshal(data, &env); err != nil {
-			return
+		if err := json.Unmarshal(data, &env); err == nil {
+			err = env.Validate()
+			if env.TokenRedacted() && !errors.Is(err, telegram.ErrRedactedToken) {
+				t.Fatalf("redacted envelope passed Validate() with err=%v", err)
+			}
+			_ = env.String()
+			_, _ = json.Marshal(env)
 		}
-		err := env.Validate()
-		if env.TokenRedacted() && !errors.Is(err, telegram.ErrRedactedToken) {
-			t.Fatalf("redacted envelope passed Validate() with err=%v", err)
+		var msg telegram.Message
+		if err := json.Unmarshal(data, &msg); err == nil {
+			if strings.Contains(string(data), `"token_redacted":true`) && msg.Validate() == nil {
+				t.Fatalf("builder with token_redacted:true passed Validate(): %s", data)
+			}
 		}
-		_ = env.String()
-		_, _ = json.Marshal(env)
 	})
 }

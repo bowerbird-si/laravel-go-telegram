@@ -317,3 +317,105 @@ func TestGateRegressionsCore(t *testing.T) {
 		t.Fatalf("concurrent token isolation failed: %#v", seenByText)
 	}
 }
+
+type flakyMarshaler struct {
+	calls *int
+}
+
+func (m flakyMarshaler) MarshalJSON() ([]byte, error) {
+	*m.calls++
+	if *m.calls == 1 {
+		return []byte(`"ok"`), nil
+	}
+	return nil, errors.New("boom on second marshal")
+}
+
+func TestGateRecheckRegressions(t *testing.T) {
+	const secret = "123456:ALPHA-BRAVO-CHARLIE"
+
+	// 1. Nil *Client.String() returns redacted nil summary without panicking,
+	// AND dereferenced *client formatted with %#v/%+v still redacts token and custom path.
+	var nilClient *telegram.Client
+	if got := nilClient.String(); got != "telegram.Client(<nil>)" {
+		t.Fatalf("nilClient.String() = %q", got)
+	}
+	c, err := telegram.NewClient(secret, telegram.WithBaseURI("https://proxy.example.com/secret-prefix"))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	cVal := *c
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
+		out := fmt.Sprintf(verb, cVal)
+		if strings.Contains(out, "ALPHA") || strings.Contains(out, "secret-prefix") {
+			t.Fatalf("dereferenced Client %s leaked secret or path: %s", verb, out)
+		}
+	}
+
+	// 2. RedactToken redacts percent-encoded token even when unrelated malformed %ZZ appears.
+	mixed := "bad=%ZZ url=https://example.com/123456%3a%41LPHA-BRAVO-CHARLIE"
+	if got := telegram.RedactToken(mixed, secret); strings.Contains(got, "BRAVO") || strings.Contains(got, "%41LPHA") {
+		t.Fatalf("RedactToken with malformed %%ZZ leaked token: %q", got)
+	}
+
+	// 3. Builder JSON and Envelope JSON reject missing kind when token_redacted is set.
+	for _, badJSON := range []string{
+		`{"shared":{"token_redacted":true}}`,
+		`{"shared":{"payload":{"chat_id":7}}}`,
+	} {
+		var env telegram.Envelope
+		if err := json.Unmarshal([]byte(badJSON), &env); err == nil {
+			t.Fatalf("Envelope.UnmarshalJSON(%s) unexpectedly succeeded", badJSON)
+		}
+		var msg telegram.Message
+		if err := json.Unmarshal([]byte(badJSON), &msg); err == nil {
+			t.Fatalf("Message.UnmarshalJSON(%s) unexpectedly succeeded", badJSON)
+		}
+	}
+	var emptyObjMsg telegram.Message
+	if err := json.Unmarshal([]byte(`{}`), &emptyObjMsg); err == nil {
+		t.Fatalf("Message.UnmarshalJSON({}) should fail without kind")
+	}
+
+	// 4. Options containing NaN/Inf fail Validate() and EncodeFormParams().
+	nanMsg := telegram.NewMessage("hi").To(7).Options(map[string]any{"message_thread_id": math.NaN()})
+	if err := nanMsg.Validate(); err == nil {
+		t.Fatalf("expected Validate() error for NaN in Options")
+	}
+	if _, err := telegram.EncodeFormParams(nanMsg.ToPayload()); err == nil {
+		t.Fatalf("expected EncodeFormParams error for NaN")
+	}
+
+	// 5. RichMessage encoding happens once on checkedPayload; flaky marshaler failing on payload build fails Client.Send instead of sending "{}".
+	okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1}}`)
+	}))
+	t.Cleanup(okSrv.Close)
+	okClient, _ := telegram.NewClient(secret, telegram.WithBaseURI(okSrv.URL))
+	calls := 0
+	flakyRich := telegram.NewRichMessage("valid").To(7).Block(map[string]any{"type": "paragraph", "text": flakyMarshaler{calls: &calls}})
+	if _, err := okClient.Send(context.Background(), flakyRich.Envelope()); err == nil {
+		t.Fatalf("expected Client.Send to fail when flakyMarshaler fails during checkedPayload")
+	}
+
+	// 6. Payload deep cloning handles []map[string]any{nil}, arrays containing maps, and self-referential maps without panicking.
+	nilMapSlice := []map[string]any{nil, {"k": "v"}}
+	pNil := telegram.NewPayload(telegram.Entry{Key: "items", Value: nilMapSlice})
+	rawNil, err := json.Marshal(pNil)
+	if err != nil || string(rawNil) != `{"items":[null,{"k":"v"}]}` {
+		t.Fatalf("[]map[string]any{nil} marshal = %s, err=%v", rawNil, err)
+	}
+
+	arr := [1]map[string]any{{"n": 1}}
+	pArr := telegram.NewPayload(telegram.Entry{Key: "arr", Value: arr})
+	arr[0]["n"] = 99
+	rawArr, err := json.Marshal(pArr)
+	if err != nil || string(rawArr) != `{"arr":[{"n":1}]}` {
+		t.Fatalf("array nested map aliased caller mutation: %s, err=%v", rawArr, err)
+	}
+
+	type recMap map[string]any
+	cyclic := recMap{}
+	cyclic["self"] = cyclic
+	_ = telegram.NewPayload(telegram.Entry{Key: "cycle", Value: cyclic})
+}

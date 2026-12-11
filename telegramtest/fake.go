@@ -340,31 +340,53 @@ func (f *Fake) FetchUpdates(_ context.Context, updates telegram.Updates) (map[st
 	return map[string]any{"ok": true, "result": []any{}}, nil
 }
 
+type cloneVisitKey struct {
+	typ reflect.Type
+	ptr uintptr
+	len int
+}
+
 func deepCloneMap(m map[string]any) map[string]any {
 	if m == nil {
 		return nil
 	}
-	cp := make(map[string]any, len(m))
-	for k, v := range m {
-		cp[k] = deepCloneAny(v)
-	}
-	return cp
+	return deepCloneAnySeen(m, make(map[cloneVisitKey]any)).(map[string]any)
 }
 
-func deepCloneAny(v any) any {
+func deepCloneAnySeen(v any, seen map[cloneVisitKey]any) any {
 	if v == nil {
 		return nil
 	}
 	switch x := v.(type) {
 	case map[string]any:
-		return deepCloneMap(x)
+		if x == nil {
+			return nil
+		}
+		key := cloneVisitKey{typ: reflect.TypeOf(x), ptr: reflect.ValueOf(x).Pointer()}
+		if existing, ok := seen[key]; ok {
+			return existing
+		}
+		cp := make(map[string]any, len(x))
+		seen[key] = cp
+		for k, elem := range x {
+			cp[k] = deepCloneAnySeen(elem, seen)
+		}
+		return cp
 	case []any:
 		if x == nil {
 			return nil
 		}
+		if len(x) == 0 {
+			return []any{}
+		}
+		key := cloneVisitKey{typ: reflect.TypeOf(x), ptr: reflect.ValueOf(x).Pointer(), len: len(x)}
+		if existing, ok := seen[key]; ok {
+			return existing
+		}
 		cp := make([]any, len(x))
+		seen[key] = cp
 		for i, elem := range x {
-			cp[i] = deepCloneAny(elem)
+			cp[i] = deepCloneAnySeen(elem, seen)
 		}
 		return cp
 	case []byte:
@@ -376,9 +398,26 @@ func deepCloneAny(v any) any {
 			if rv.IsNil() {
 				return v
 			}
+			if rv.Len() == 0 {
+				return reflect.MakeSlice(rv.Type(), 0, 0).Interface()
+			}
+			key := cloneVisitKey{typ: rv.Type(), ptr: rv.Pointer(), len: rv.Len()}
+			if existing, ok := seen[key]; ok {
+				return existing
+			}
 			cp := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+			seen[key] = cp.Interface()
 			for i := range rv.Len() {
-				elem := deepCloneAny(rv.Index(i).Interface())
+				elem := deepCloneAnySeen(rv.Index(i).Interface(), seen)
+				if elem != nil {
+					cp.Index(i).Set(reflect.ValueOf(elem))
+				}
+			}
+			return cp.Interface()
+		case reflect.Array:
+			cp := reflect.New(rv.Type()).Elem()
+			for i := range rv.Len() {
+				elem := deepCloneAnySeen(rv.Index(i).Interface(), seen)
 				if elem != nil {
 					cp.Index(i).Set(reflect.ValueOf(elem))
 				}
@@ -388,10 +427,15 @@ func deepCloneAny(v any) any {
 			if rv.IsNil() {
 				return v
 			}
+			key := cloneVisitKey{typ: rv.Type(), ptr: rv.Pointer()}
+			if existing, ok := seen[key]; ok {
+				return existing
+			}
 			cp := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+			seen[key] = cp.Interface()
 			iter := rv.MapRange()
 			for iter.Next() {
-				val := deepCloneAny(iter.Value().Interface())
+				val := deepCloneAnySeen(iter.Value().Interface(), seen)
 				if val != nil {
 					cp.SetMapIndex(iter.Key(), reflect.ValueOf(val))
 				} else {

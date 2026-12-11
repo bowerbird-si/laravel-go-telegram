@@ -636,4 +636,23 @@ func TestGateRegressionsAdapter(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
 		t.Fatalf("configured 25ms timeout took %v", elapsed)
 	}
+
+	// 5. Options setting float64 chat_id falls back to recipient route identically on both Send and Queue.
+	appFloat := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{laraveltelegram.New()},
+	})
+	floatFake := laraveltelegram.Fake(appFloat)
+	floatChatMsg := telegram.NewMessage("float chat").Options(map[string]any{"chat_id": float64(42)}).Envelope()
+	if err := notification.Send(appFloat.Context(), envelopeNotif{env: floatChatMsg}, any(&routedUser{route: laraveltelegram.ChatID(7)})); err != nil {
+		t.Fatalf("Send float chat_id: %v", err)
+	}
+	if err := notification.Queue(appFloat.Context(), envelopeNotif{env: floatChatMsg}, any(&routedUser{route: laraveltelegram.ChatID(7)})); err != nil {
+		t.Fatalf("Queue float chat_id: %v", err)
+	}
+	floatFake.AssertSentTimes(t, 2)
+	for i, rec := range floatFake.Sent() {
+		if id, ok := rec.ChatID.Int64(); !ok || id != 7 {
+			t.Fatalf("sent[%d] chat_id = %v, want 7 (matching Send and Queue)", i, rec.ChatID)
+		}
+	}
 }

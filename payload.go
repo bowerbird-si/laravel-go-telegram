@@ -337,7 +337,20 @@ func encodeJSONString(v any) (string, error) {
 	return string(b), nil
 }
 
+type cloneVisitKey struct {
+	typ reflect.Type
+	ptr uintptr
+	len int
+}
+
 func cloneValue(v any) any {
+	return cloneValueSeen(v, nil)
+}
+
+func cloneValueSeen(v any, seen map[cloneVisitKey]any) any {
+	if v == nil {
+		return nil
+	}
 	switch val := v.(type) {
 	case Payload:
 		return Payload{entries: val.Entries()}
@@ -351,27 +364,59 @@ func cloneValue(v any) any {
 		if val == nil {
 			return nil
 		}
+		if seen == nil {
+			seen = make(map[cloneVisitKey]any)
+		}
+		key := cloneVisitKey{typ: reflect.TypeOf(val), ptr: reflect.ValueOf(val).Pointer()}
+		if existing, ok := seen[key]; ok {
+			return existing
+		}
 		cp := make(map[string]any, len(val))
+		seen[key] = cp
 		for k, elem := range val {
-			cp[k] = cloneValue(elem)
+			cp[k] = cloneValueSeen(elem, seen)
 		}
 		return cp
 	case []any:
 		if val == nil {
 			return nil
 		}
+		if len(val) == 0 {
+			return []any{}
+		}
+		if seen == nil {
+			seen = make(map[cloneVisitKey]any)
+		}
+		key := cloneVisitKey{typ: reflect.TypeOf(val), ptr: reflect.ValueOf(val).Pointer(), len: len(val)}
+		if existing, ok := seen[key]; ok {
+			return existing
+		}
 		cp := make([]any, len(val))
+		seen[key] = cp
 		for i, elem := range val {
-			cp[i] = cloneValue(elem)
+			cp[i] = cloneValueSeen(elem, seen)
 		}
 		return cp
 	case []map[string]any:
 		if val == nil {
 			return nil
 		}
+		if len(val) == 0 {
+			return []map[string]any{}
+		}
+		if seen == nil {
+			seen = make(map[cloneVisitKey]any)
+		}
+		key := cloneVisitKey{typ: reflect.TypeOf(val), ptr: reflect.ValueOf(val).Pointer(), len: len(val)}
+		if existing, ok := seen[key]; ok {
+			return existing
+		}
 		cp := make([]map[string]any, len(val))
+		seen[key] = cp
 		for i, elem := range val {
-			cp[i] = cloneValue(elem).(map[string]any)
+			if elem != nil {
+				cp[i] = cloneValueSeen(elem, seen).(map[string]any)
+			}
 		}
 		return cp
 	case []string:
@@ -381,18 +426,35 @@ func cloneValue(v any) any {
 	case []byte:
 		return slices.Clone(val)
 	default:
-		if v == nil {
-			return nil
-		}
 		rv := reflect.ValueOf(v)
 		switch rv.Kind() {
 		case reflect.Slice:
 			if rv.IsNil() {
 				return v
 			}
+			if rv.Len() == 0 {
+				return reflect.MakeSlice(rv.Type(), 0, 0).Interface()
+			}
+			if seen == nil {
+				seen = make(map[cloneVisitKey]any)
+			}
+			key := cloneVisitKey{typ: rv.Type(), ptr: rv.Pointer(), len: rv.Len()}
+			if existing, ok := seen[key]; ok {
+				return existing
+			}
 			cp := reflect.MakeSlice(rv.Type(), rv.Len(), rv.Len())
+			seen[key] = cp.Interface()
 			for i := range rv.Len() {
-				elem := cloneValue(rv.Index(i).Interface())
+				elem := cloneValueSeen(rv.Index(i).Interface(), seen)
+				if elem != nil {
+					cp.Index(i).Set(reflect.ValueOf(elem))
+				}
+			}
+			return cp.Interface()
+		case reflect.Array:
+			cp := reflect.New(rv.Type()).Elem()
+			for i := range rv.Len() {
+				elem := cloneValueSeen(rv.Index(i).Interface(), seen)
 				if elem != nil {
 					cp.Index(i).Set(reflect.ValueOf(elem))
 				}
@@ -402,10 +464,18 @@ func cloneValue(v any) any {
 			if rv.IsNil() {
 				return v
 			}
+			if seen == nil {
+				seen = make(map[cloneVisitKey]any)
+			}
+			key := cloneVisitKey{typ: rv.Type(), ptr: rv.Pointer()}
+			if existing, ok := seen[key]; ok {
+				return existing
+			}
 			cp := reflect.MakeMapWithSize(rv.Type(), rv.Len())
+			seen[key] = cp.Interface()
 			iter := rv.MapRange()
 			for iter.Next() {
-				val := cloneValue(iter.Value().Interface())
+				val := cloneValueSeen(iter.Value().Interface(), seen)
 				if val != nil {
 					cp.SetMapIndex(iter.Key(), reflect.ValueOf(val))
 				} else {

@@ -69,6 +69,18 @@ func TestFakeRecordsSendsDraftsAndScriptedFailures(t *testing.T) {
 	if err != nil || upd2["result"].([]any)[0].(map[string]any)["update_id"] != 1 {
 		t.Fatalf("FetchUpdates aliased nested map: %#v", upd2)
 	}
+	// Cyclic map and map nested inside array do not overflow or alias.
+	arrMap := [1]map[string]any{{"id": 1}}
+	fake.SetUpdatesResponse(map[string]any{"ok": true, "arr": arrMap})
+	arrMap[0]["id"] = 99
+	arrOut, err := fake.FetchUpdates(context.Background(), telegram.NewUpdates())
+	if err != nil || arrOut["arr"].([1]map[string]any)[0]["id"] != 1 {
+		t.Fatalf("FetchUpdates aliased array nested map: %#v", arrOut)
+	}
+	type recMap map[string]any
+	cyc := recMap{}
+	cyc["self"] = cyc
+	fake.SetUpdatesResponse(map[string]any{"ok": true, "cycle": cyc})
 
 	fake.Reset()
 	fake.AssertNothingSent(t)
