@@ -27,14 +27,22 @@ verified = 2026-12-11
 [[ability]]
 id = "enum.parse_mode"
 upstream = "ParseMode enum (Markdown, HTML, MarkdownV2)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceEnums",
+  "testdata/conformance/enums.json#enum:parse-mode:cases",
+]
 
 [[ability]]
 id = "enum.file_type"
 upstream = "FileType enum (9 file types and FileType::toArray)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceEnums",
+  "testdata/conformance/enums.json#enum:file-type:cases",
+]
 
 # ------------------------------------------------------------------------------
 # Shared logic (HasSharedLogic / TelegramBase)
@@ -43,50 +51,101 @@ core = true
 [[ability]]
 id = "shared.to"
 upstream = "HasSharedLogic::to(int|string) and toNotGiven()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:to:int",
+  "testdata/conformance/shared.json#shared:to:string",
+  "testdata/conformance/shared.json#shared:to:not-given",
+]
 
 [[ability]]
 id = "shared.parse_mode"
 upstream = "HasSharedLogic::parseMode(ParseMode|string) and normal()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:parse-mode:enum-html",
+  "testdata/conformance/shared.json#shared:parse-mode:enum-markdown-v2",
+  "testdata/conformance/shared.json#shared:parse-mode:string",
+  "testdata/conformance/shared.json#shared:normal",
+]
 
 [[ability]]
 id = "shared.keyboard"
 upstream = "HasSharedLogic::keyboard() and keyboardMarkup()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:keyboard:default",
+  "testdata/conformance/shared.json#shared:keyboard:contact-and-location",
+  "testdata/conformance/shared.json#shared:keyboard:zero-columns-clamped",
+]
 
 [[ability]]
 id = "shared.inline_buttons"
 upstream = "HasSharedLogic::button(), buttonWithCallback(), buttonWithWebApp(), disabledButton()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:button:url-default",
+  "testdata/conformance/shared.json#shared:button:url-styled-and-emoji",
+  "testdata/conformance/shared.json#shared:button:callback-and-columns",
+  "testdata/conformance/shared.json#shared:button:web-app",
+  "testdata/conformance/shared.json#shared:button:disabled",
+  "testdata/conformance/shared.json#shared:button:zero-columns-clamped",
+]
 
 [[ability]]
 id = "shared.force_reply"
 upstream = "HasSharedLogic::forceReply(bool)"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:force-reply:after-inline-buttons",
+  "testdata/conformance/shared.json#shared:force-reply:before-keyboard",
+  "testdata/conformance/shared.json#shared:force-reply:false",
+  "testdata/conformance/shared.json#shared:force-reply:without-markup",
+  "testdata/conformance/shared.json#shared:force-reply:non-button-markup",
+]
 
 [[ability]]
 id = "shared.send_options"
 upstream = "HasSharedLogic::disableNotification(), businessConnectionId(), messageThreadId(), directMessagesTopicId(), protectContent(), allowPaidBroadcast(), messageEffectId(), replyParameters(), suggestedPostParameters()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:send-options:all",
+]
 
 [[ability]]
 id = "shared.ephemeral"
 upstream = "HasSharedLogic::ephemeralMessageParameters(), receiverUserId(), callbackQueryId(), replaceCallbackQueryMessage()"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:ephemeral:merged",
+]
 
 [[ability]]
 id = "shared.token_options_and_conditions"
 upstream = "HasSharedLogic::token(), hasToken(), options(), sendWhen(), canSend(), Conditionable::when()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceSharedLogic",
+  "testdata/conformance/shared.json#shared:options:merge",
+  "testdata/conformance/shared.json#shared:token:state",
+  "testdata/conformance/shared.json#shared:send-when:conditions",
+  "testdata/conformance/shared.json#shared:conditionable:when",
+]
 
 [[ability]]
 id = "shared.on_error"
@@ -101,14 +160,30 @@ core = false
 [[ability]]
 id = "message.create_and_content"
 upstream = "TelegramMessage::create(), content(), line(), lineIf(), entities(), linkPreviewOptions()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceMessagesAndChunking",
+  "testdata/conformance/message.json#message:create:empty",
+  "testdata/conformance/message.json#message:create:content",
+  "testdata/conformance/message.json#message:content:with-limit",
+  "testdata/conformance/message.json#message:line-and-line-if",
+  "testdata/conformance/message.json#message:entities-and-link-preview",
+]
 
 [[ability]]
 id = "message.escaping"
 upstream = "TelegramMessage::escapedLine(), escapeMarkdown(), escapeLegacyMarkdown()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceMessagesAndChunking",
+  "testdata/conformance/message.json#message:escaped-line:markdown-legacy",
+  "testdata/conformance/message.json#message:escaped-line:markdown-v2",
+  "testdata/conformance/message.json#message:escaped-line:html",
+  "testdata/conformance/message.json#message:escaped-line:normal",
+  "testdata/conformance/message.json#message:escape-markdown:all-special",
+]
 
 [[ability]]
 id = "message.chunking"
@@ -129,14 +204,29 @@ core = false
 [[ability]]
 id = "file.builder_and_helpers"
 upstream = "TelegramFile::create(), content(), file(), fileId(), url(), photo(), audio(), document(), video(), animation(), voice(), videoNote(), sticker(), livePhoto(), captionEntities(), showCaptionAboveMedia()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceFiles",
+  "testdata/conformance/file.json#file:create:empty",
+  "testdata/conformance/file.json#file:url:document",
+  "testdata/conformance/file.json#file:file-id:photo",
+  "testdata/conformance/file.json#file:explicit-file-id-and-url",
+  "testdata/conformance/file.json#file:all-type-helpers",
+  "testdata/conformance/file.json#file:caption-options",
+]
 
 [[ability]]
 id = "file.multipart_and_caption_stripping"
 upstream = "TelegramFile::hasFile(), toMultipart(), caption stripping for VideoNote and Sticker"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceFiles",
+  "testdata/conformance/file.json#file:multipart:raw-bytes-with-filename",
+  "testdata/conformance/file.json#file:multipart:local-file",
+  "testdata/conformance/file.json#file:multipart:strips-caption-for-video-note",
+]
 
 # ------------------------------------------------------------------------------
 # Other message builders
@@ -145,44 +235,80 @@ core = true
 [[ability]]
 id = "location.builder"
 upstream = "TelegramLocation::create(), latitude(), longitude(), horizontalAccuracy(), livePeriod(), heading(), proximityAlertRadius()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceOtherBuilders",
+  "testdata/conformance/builders.json#location:full",
+  "testdata/conformance/builders.json#location:string-coords",
+]
 
 [[ability]]
 id = "venue.builder"
 upstream = "TelegramVenue::create(), latitude(), longitude(), title(), address(), foursquareId(), foursquareType(), googlePlaceId(), googlePlaceType()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceOtherBuilders",
+  "testdata/conformance/builders.json#venue:full",
+]
 
 [[ability]]
 id = "contact.builder"
 upstream = "TelegramContact::create(), phoneNumber(), firstName(), lastName(), vCard()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceOtherBuilders",
+  "testdata/conformance/builders.json#contact:full",
+]
 
 [[ability]]
 id = "dice.builder"
 upstream = "TelegramDice::create(), emoji()"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "conformance_builders_test.go::TestConformanceOtherBuilders",
+  "testdata/conformance/builders.json#dice:default-empty",
+  "testdata/conformance/builders.json#dice:with-emoji",
+]
 
 [[ability]]
 id = "poll.builder"
 upstream = "TelegramPoll::create(), question(), choices(), description*(), explanation*(), type(), quiz(), voting flags, countryCodes(), openPeriod(), closeDate(), media(), explanationMedia()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceOtherBuilders",
+  "testdata/conformance/builders.json#poll:basic",
+  "testdata/conformance/builders.json#poll:full-quiz",
+]
 
 [[ability]]
 id = "media_group.builder"
 upstream = "TelegramMediaGroup::create(), photo(), video(), audio(), document(), livePhoto(), hasAttachments(), allowedPayload(), multipart uploads"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "conformance_builders_test.go::TestConformanceMediaGroups",
+  "testdata/conformance/media_group.json#media-group:remote-items-with-parse-mode",
+  "testdata/conformance/media_group.json#media-group:normal-omits-caption-parse-mode",
+  "testdata/conformance/media_group.json#media-group:allowed-payload-filtering",
+  "testdata/conformance/media_group.json#media-group:multipart-attachments",
+]
 
 [[ability]]
 id = "rich_message.builder"
 upstream = "TelegramRichMessage::create(), markdown(), html(), rtl(), skipEntityDetection(), media(), all 22 block builders, getRichMessage()"
-status = "planned"
+status = "covered"
 core = false
+tests = [
+  "conformance_builders_test.go::TestConformanceRichMessagesAndDraftBuilders",
+  "testdata/conformance/rich_message.json#rich-message:empty",
+  "testdata/conformance/rich_message.json#rich-message:content-flags-and-media",
+  "testdata/conformance/rich_message.json#rich-message:all-blocks",
+]
 
 [[ability]]
 id = "rich_message_draft.builder_and_finalize"
@@ -193,8 +319,12 @@ core = false
 [[ability]]
 id = "updates.builder"
 upstream = "TelegramUpdates::create(), limit(), latest(), options(), get()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_builders_test.go::TestConformanceOtherBuilders",
+  "testdata/conformance/builders.json#updates:builder",
+]
 
 # ------------------------------------------------------------------------------
 # HTTP Client (Telegram)
