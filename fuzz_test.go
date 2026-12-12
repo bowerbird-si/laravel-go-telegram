@@ -3,6 +3,7 @@ package telegram_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -94,6 +95,62 @@ func FuzzReplyAndRedaction(f *testing.F) {
 	})
 }
 
+// FuzzPercentEncodedTokenRedaction exercises mixed raw bytes and percent
+// escapes, including valid escapes next to malformed ones.
+func FuzzPercentEncodedTokenRedaction(f *testing.F) {
+	f.Add([]byte{0, 1, 2}, "")
+	f.Add([]byte{1}, "broken %ZZ")
+	f.Add([]byte{2}, "broken %")
+	f.Add([]byte{1, 2}, "mixed %0")
+	f.Add([]byte{}, "plain")
+
+	f.Fuzz(func(t *testing.T, mask []byte, prefix string) {
+		const token = "123456:ALPHA-BRAVO-CHARLIE"
+		const suffix = "ALPHA-BRAVO-CHARLIE"
+		if len(prefix) > 1024 {
+			t.Skip()
+		}
+		encode := func(value string) string {
+			var out strings.Builder
+			for i := range len(value) {
+				mode := byte(0)
+				if len(mask) > 0 {
+					mode = mask[i%len(mask)] % 3
+				}
+				switch mode {
+				case 1:
+					fmt.Fprintf(&out, "%%%02X", value[i])
+				case 2:
+					fmt.Fprintf(&out, "%%%02x", value[i])
+				default:
+					out.WriteByte(value[i])
+				}
+			}
+			return out.String()
+		}
+
+		for _, secret := range []string{token, suffix} {
+			encoded := encode(secret)
+			description := prefix + " (" + encoded + ")"
+			body, err := json.Marshal(map[string]any{"ok": false, "description": description})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, output := range []string{
+				telegram.RedactToken(description, token),
+				telegram.ParseAPIError(400, body, token).Error(),
+			} {
+				if strings.Contains(output, encoded) || strings.Contains(output, suffix) {
+					t.Fatalf("redaction left the raw or encoded secret in %q", output)
+				}
+				if decoded, err := url.PathUnescape(output); err == nil && strings.Contains(decoded, suffix) {
+					t.Fatalf("decoded output contains the secret: %q", output)
+				}
+			}
+		}
+	})
+}
+
 // FuzzChunkText ensures ChunkText preserves rune boundaries, never panics, and
 // produces chunks bounded by min(limit, DefaultChunkSize).
 func FuzzChunkText(f *testing.F) {
@@ -131,8 +188,9 @@ func FuzzEnvelopeJSON(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var env telegram.Envelope
-		if err := json.Unmarshal(data, &env); err == nil {
-			err = env.Validate()
+		envErr := json.Unmarshal(data, &env)
+		if envErr == nil {
+			err := env.Validate()
 			if env.TokenRedacted() && !errors.Is(err, telegram.ErrRedactedToken) {
 				t.Fatalf("redacted envelope passed Validate() with err=%v", err)
 			}
@@ -141,9 +199,50 @@ func FuzzEnvelopeJSON(f *testing.F) {
 		}
 		var msg telegram.Message
 		if err := json.Unmarshal(data, &msg); err == nil {
-			if strings.Contains(string(data), `"token_redacted":true`) && msg.Validate() == nil {
-				t.Fatalf("builder with token_redacted:true passed Validate(): %s", data)
+			if envErr != nil || (!env.IsZero() && env.Kind() != telegram.KindMessage) {
+				t.Fatal("builder decoded without a matching envelope")
 			}
+			if env.TokenRedacted() && !errors.Is(msg.Validate(), telegram.ErrRedactedToken) {
+				t.Fatal("redacted builder did not return ErrRedactedToken")
+			}
+		}
+	})
+}
+
+// FuzzMalformedMessageJSON builds syntactically valid JSON with invalid
+// envelope or builder field types. A rejected decode must preserve a receiver.
+func FuzzMalformedMessageJSON(f *testing.F) {
+	shapes := []string{
+		`[%s]`,
+		`{"kind":[%s]}`,
+		`{"kind":"message","shared":[%s]}`,
+		`{"kind":"message","shared":{"payload":[%s]}}`,
+		`{"kind":"message","shared":{"token_redacted":[%s]}}`,
+		`{"kind":"message","text":[%s]}`,
+		`{"kind":"message","chunk_size":[%s]}`,
+		`{"kind":"location","shared":{"payload":{"note":%s}}}`,
+	}
+	for i := range shapes {
+		f.Add(uint8(i), "seed")
+	}
+	f.Fuzz(func(t *testing.T, shape uint8, value string) {
+		original := telegram.NewMessage("original")
+		before, err := json.Marshal(original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		quoted, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := int(shape) % len(shapes)
+		input := fmt.Appendf(nil, shapes[index], quoted)
+		if err := json.Unmarshal(input, &original); err == nil {
+			t.Fatalf("builder accepted malformed shape %d", index)
+		}
+		after, err := json.Marshal(original)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("malformed shape %d changed the builder (marshal error: %v)", index, err)
 		}
 	})
 }

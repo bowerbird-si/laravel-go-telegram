@@ -6,6 +6,13 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Changed
+
+- Exercise mixed percent-encoded token redaction and malformed builder JSON in fuzz tests.
+- Document the Laravel for Go v0.3.0 recorder’s handling of in-memory envelopes.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
