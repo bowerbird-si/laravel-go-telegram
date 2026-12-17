@@ -9,7 +9,7 @@ The module contains three packages:
 | Package | What it provides |
 | --- | --- |
 | `telegram` | All 10 immutable message builders, `Updates`, `BotToken`, `Endpoint`, `Envelope`, order-preserving form and multipart wire encoding, HTTP client for all 19 Bot API endpoints, chunking, and 429 retries. Standard library only. |
-| `laraveltelegram` | Laravel for Go v0.3.0 package: `TELEGRAM_*` configuration, the `"telegram"` notification channel, `Notifiable`, `ChatRoute`, `NotificationFailed` events, named bots, and `Service`. |
+| `laraveltelegram` | Laravel for Go v0.4.0 package: `TELEGRAM_*` configuration, the `"telegram"` notification channel, `Notifiable`, `ChatRoute`, `NotificationFailed` events, named bots, and `Service`. |
 | `telegramtest` | Framework-free in-memory fake implementing `telegram.Sender` with scripted Telegram errors and test assertions. |
 
 Install the module with `go get github.com/bowerbird-si/laravel-go-telegram`.

@@ -1,5 +1,5 @@
 tagline = "Telegram Bot API notification channel for Go and Laravel for Go"
-lead = "Go port of `laravel-notification-channels/telegram` 8.0.0, verified against 93 shared PHP 8.5 fixtures. Includes a standard-library-only core with 10 fluent message builders, chunking, multipart uploads, 429 retries, a Laravel for Go v0.3.0 channel, and an in-memory test fake."
+lead = "Go port of `laravel-notification-channels/telegram` 8.0.0, verified against 93 shared PHP 8.5 fixtures. Includes a standard-library-only core with 10 fluent message builders, chunking, multipart uploads, 429 retries, a Laravel for Go v0.4.0 channel, and an in-memory test fake."
 install = "go get github.com/bowerbird-si/laravel-go-telegram"
 
 [[feature]]
@@ -15,7 +15,7 @@ title = "19 Bot API methods"
 text = "Send text, files, locations, venues, contacts, dice, polls, media groups, rich messages, streaming drafts, chat actions, edits, deletions, and `getUpdates`."
 
 [[feature]]
-title = "Laravel for Go v0.3.0 channel"
+title = "Laravel for Go v0.4.0 channel"
 text = "`laraveltelegram` registers the `\"telegram\"` notification channel, `TELEGRAM_*` configuration, named bots for queued delivery, and `NotificationFailed` events."
 
 [[feature]]

@@ -5,7 +5,7 @@ Add `laravel-go-telegram` to your Go or Laravel for Go project, register the pac
 ## Prerequisites
 
 - Go 1.27 or newer
-- For Laravel integration: `go.laravel.com` v0.3.0
+- For Laravel integration: `go.laravel.com` v0.4.0
 - A Telegram bot token from `@BotFather` (use synthetic tokens in local tests)
 
 ## Installation

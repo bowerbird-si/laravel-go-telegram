@@ -6,7 +6,7 @@
 
 Go port of [`laravel-notification-channels/telegram`](https://github.com/laravel-notification-channels/telegram) 8.0.0: Telegram Bot API notification channel for Go and Laravel for Go, with 10 fluent message builders, inline and reply keyboards, Markdown escaping, UTF-8 chunking, multipart uploads, 429 retries, and `getUpdates`.
 
-The module has three packages. The root `telegram` package imports only the Go standard library: it builds payloads, encodes form and multipart requests, chunks long messages, retries 429 responses, and redacts bot tokens across all 19 Telegram Bot API endpoints. `laraveltelegram` adds the `"telegram"` Laravel for Go v0.3.0 notification channel, `TELEGRAM_*` configuration, named bots for queued delivery, the `NotificationFailed` event, and `Service`. `telegramtest` provides an in-memory fake for tests.
+The module has three packages. The root `telegram` package imports only the Go standard library: it builds payloads, encodes form and multipart requests, chunks long messages, retries 429 responses, and redacts bot tokens across all 19 Telegram Bot API endpoints. `laraveltelegram` adds the `"telegram"` Laravel for Go v0.4.0 notification channel, `TELEGRAM_*` configuration, named bots for queued delivery, the `NotificationFailed` event, and `Service`. `telegramtest` provides an in-memory fake for tests.
 
 ## Quick start
 
@@ -137,7 +137,7 @@ In `APP_ENV=production`, the application refuses to start without a usable defau
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-telegram` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-telegram` | `go.laravel.com` v0.4.0 | v0.4.0 | v0.4.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
