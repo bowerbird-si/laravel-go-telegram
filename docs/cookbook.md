@@ -25,7 +25,7 @@ type OrderPaid struct {
 	OrderID int64
 }
 
-func (n OrderPaid) Messages(_ *Customer) (notification.Messages, error) {
+func (n OrderPaid) Messages(_ context.Context, _ *Customer) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().
@@ -52,7 +52,7 @@ type DeployAlert struct {
 	Release string
 }
 
-func (a DeployAlert) Messages(_ notification.Routes) (notification.Messages, error) {
+func (a DeployAlert) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().

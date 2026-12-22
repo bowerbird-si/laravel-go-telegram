@@ -5,7 +5,7 @@ Add `laravel-go-telegram` to your Go or Laravel for Go project, register the pac
 ## Prerequisites
 
 - Go 1.27 or newer
-- For Laravel integration: `go.laravel.com` v0.4.0
+- For Laravel integration: `go.laravel.com` v0.5.0
 - A Telegram bot token from `@BotFather` (use synthetic tokens in local tests)
 
 ## Installation
@@ -107,7 +107,7 @@ type InvoicePaid struct {
 	InvoiceID int64
 }
 
-func (n InvoicePaid) Messages(_ *User) (notification.Messages, error) {
+func (n InvoicePaid) Messages(_ context.Context, _ *User) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().

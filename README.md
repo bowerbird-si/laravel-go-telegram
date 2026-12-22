@@ -1,12 +1,12 @@
 # laravel-go-telegram
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-telegram/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-telegram/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![Go reference](https://img.shields.io/badge/pkg.go.dev-reference-blue?style=flat&logo=go)](https://pkg.go.dev/github.com/bowerbird-si/laravel-go-telegram) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://oss.bowerbird.si/go-telegram/) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2093%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-telegram/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-telegram/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![Go reference](https://img.shields.io/badge/pkg.go.dev-reference-blue?style=flat&logo=go)](https://pkg.go.dev/github.com/bowerbird-si/laravel-go-telegram) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://oss.bowerbird.si/go-telegram/) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2093%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Go port of [`laravel-notification-channels/telegram`](https://github.com/laravel-notification-channels/telegram) 8.0.0: Telegram Bot API notification channel for Go and Laravel for Go, with 10 fluent message builders, inline and reply keyboards, Markdown escaping, UTF-8 chunking, multipart uploads, 429 retries, and `getUpdates`.
 
-The module has three packages. The root `telegram` package imports only the Go standard library: it builds payloads, encodes form and multipart requests, chunks long messages, retries 429 responses, and redacts bot tokens across all 19 Telegram Bot API endpoints. `laraveltelegram` adds the `"telegram"` Laravel for Go v0.4.0 notification channel, `TELEGRAM_*` configuration, named bots for queued delivery, the `NotificationFailed` event, and `Service`. `telegramtest` provides an in-memory fake for tests.
+The module has three packages. The root `telegram` package imports only the Go standard library: it builds payloads, encodes form and multipart requests, chunks long messages, retries 429 responses, and redacts bot tokens across all 19 Telegram Bot API endpoints. `laraveltelegram` adds the `"telegram"` Laravel for Go v0.5.0 notification channel, `TELEGRAM_*` configuration, named bots for queued delivery, the `NotificationFailed` event, and `Service`. `telegramtest` provides an in-memory fake for tests.
 
 ## Quick start
 
@@ -68,7 +68,7 @@ type invoicePaid struct {
 	InvoiceID int64
 }
 
-func (n invoicePaid) Messages(_ *chatUser) (notification.Messages, error) {
+func (n invoicePaid) Messages(_ context.Context, _ *chatUser) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().
@@ -137,7 +137,7 @@ In `APP_ENV=production`, the application refuses to start without a usable defau
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-telegram` | `go.laravel.com` v0.4.0 | v0.4.0 | v0.4.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-telegram` | `go.laravel.com` v0.5.0 | v0.5.0 | v0.5.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->

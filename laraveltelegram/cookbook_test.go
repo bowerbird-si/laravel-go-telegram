@@ -32,7 +32,7 @@ type cookbookOrderPaid struct {
 	OrderID int64
 }
 
-func (n cookbookOrderPaid) Messages(_ *cookbookCustomer) (notification.Messages, error) {
+func (n cookbookOrderPaid) Messages(_ context.Context, _ *cookbookCustomer) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().
@@ -49,7 +49,7 @@ type cookbookDeployAlert struct {
 	Release string
 }
 
-func (a cookbookDeployAlert) Messages(_ notification.Routes) (notification.Messages, error) {
+func (a cookbookDeployAlert) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().

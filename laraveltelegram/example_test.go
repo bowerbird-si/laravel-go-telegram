@@ -28,7 +28,7 @@ type invoicePaid struct {
 	InvoiceID int64
 }
 
-func (n invoicePaid) Messages(_ *chatUser) (notification.Messages, error) {
+func (n invoicePaid) Messages(_ context.Context, _ *chatUser) (notification.Messages, error) {
 	return notification.Messages{
 		Channels: []any{
 			telegram.NewMessage().
@@ -57,7 +57,7 @@ func Example() {
 	}
 
 	user := &chatUser{ID: 7, ChatID: 12345}
-	msgs, _ := (invoicePaid{InvoiceID: 42}).Messages(user)
+	msgs, _ := (invoicePaid{InvoiceID: 42}).Messages(context.Background(), user)
 	fmt.Println(len(opts.Packages), len(msgs.Channels))
 	// Output: 1 1
 }

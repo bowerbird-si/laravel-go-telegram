@@ -47,7 +47,7 @@ type envelopeNotif struct {
 	env telegram.Envelope
 }
 
-func (n envelopeNotif) Messages(_ any) (notification.Messages, error) {
+func (n envelopeNotif) Messages(_ context.Context, _ any) (notification.Messages, error) {
 	return notification.Messages{Channels: []any{n.env}}, nil
 }
 

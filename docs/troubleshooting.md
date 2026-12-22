@@ -39,4 +39,4 @@ Check your production environment variables and remove any test-only `Config.Sen
 
 ## Building on 32-bit `GOARCH=386`
 
-The root `telegram` package and `telegramtest` import only the Go standard library and build cleanly on `GOARCH=386`. `laraveltelegram` imports `go.laravel.com` v0.3.0, whose `pagination` package overflows 32-bit `int`; test core packages with `GOARCH=386 go test . ./telegramtest`.
+The root `telegram` package and `telegramtest` import only the Go standard library and build cleanly on `GOARCH=386`. `laraveltelegram` imports `go.laravel.com` v0.5.0, whose `pagination` package overflows 32-bit `int`; test core packages with `GOARCH=386 go test . ./telegramtest`.
